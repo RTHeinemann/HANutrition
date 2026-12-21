@@ -50,7 +50,7 @@ async def main(restart=False):
             await denied(actor,'unbound-target')
         owner=await runtime.worker(lambda:runtime.db.get_connection().execute('SELECT id FROM subjects WHERE legacy_user_id=1').fetchone()[0])
         bob_owner=await runtime.worker(runtime.db.create_subject)
-        scopes={'diary:read','diary:write'}
+        scopes={'diary:read','diary:write','foods:read','foods:write','grants:manage'}
         for actor,kind,subject in [(alice.id,'human',owner),(bob.id,'human',bob_owner),(jarvis.id,'technical',None)]:
             await runtime.worker(runtime.db.configure_identity,actor,kind,subject,scopes)
         await call(alice.id,owner)
@@ -67,11 +67,31 @@ async def main(restart=False):
         await call(alice.id,owner)
         await runtime.worker(runtime.db.revoke,write)
         await denied(jarvis.id,owner)
-        expected={'alice':alice.id,'bob':bob.id,'jarvis':jarvis.id,'new_alice':new_alice.id,'subject':owner}
+        from custom_components.hanutrition.catalog import CatalogService
+        catalog=CatalogService(runtime)
+        result=await catalog.execute(hass,Context(user_id=alice.id),owner,'create',name='Synthetic Proteinquark',nutrients={'protein':{'value':16,'unit':'g','status':'known','definition':'protein'}},portions=[{'label':'Becher','quantity':250,'unit':'g','conversion_source':'synthetic label'}])
+        food,revision=result['data']
+        assert (await catalog.execute(hass,Context(user_id=bob.id),bob_owner,'search',query=food))['data']['count']==0
+        await catalog.execute(hass,Context(user_id=alice.id),owner,'share',food=food,expected_version=1,recipient=bob_owner)
+        assert (await catalog.execute(hass,Context(user_id=bob.id),bob_owner,'get',food=food))['data']['name']=='Synthetic Proteinquark'
+        await runtime.worker(runtime.db.book_snapshot,bob_owner,bob.id,revision,250,'2026-12-21')
+        await catalog.execute(hass,Context(user_id=alice.id),owner,'share',food=food,expected_version=2,recipient=bob_owner,revoke=True)
+        assert (await catalog.execute(hass,Context(user_id=bob.id),bob_owner,'get',food=food))['error']['code']=='not_found'
+        revision=(await catalog.execute(hass,Context(user_id=alice.id),owner,'get',food=food))['data']['revision_id']
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        runtime=hass.data['hanutrition']['runtime']
+        catalog=CatalogService(runtime)
+        assert (await catalog.execute(hass,Context(user_id=alice.id),owner,'get',food=food))['data']['portions'][0]['quantity']==250
+        expected={'food':food,'revision':revision,'alice':alice.id,'bob':bob.id,'jarvis':jarvis.id,'new_alice':new_alice.id,'subject':owner}
         Path('/config/synthetic-expectations.json').write_text(json.dumps(expected))
     else:
         expected=json.loads(Path('/config/synthetic-expectations.json').read_text())
         owner=expected['subject']
+        from custom_components.hanutrition.catalog import CatalogService
+        item=(await CatalogService(runtime).execute(hass,Context(user_id=expected['alice']),owner,'get',food=expected['food']))['data']
+        assert item['revision_id']==expected['revision'] and item['portions'][0]['quantity']==250
+        assert item['nutrients']['protein']['value']==16
+        assert await runtime.worker(lambda:runtime.db.get_connection().execute("SELECT COUNT(*) FROM diary_snapshot_nutrients WHERE code='protein' AND consumed_scaled=40000").fetchone()[0])==1
         await runtime.authorizer.authorize(hass,expected['jarvis'],owner,'diary_list')
         for actor in [expected['jarvis'],expected['bob'],expected['new_alice'],None]:
             await denied(actor,owner)
@@ -91,7 +111,7 @@ async def main(restart=False):
     final_runtime=hass.data['hanutrition']['runtime']
     await hass.async_stop()
     assert final_runtime.closed
-    print('REAL_HA_P13_PASS '+('restart persistent IDs/read/revoked/expired/same-name' if restart else 'setup/reload/unload/context/deny/technical-grant/stop'))
+    print('REAL_HA_P14_PASS catalog/private/share/revoke/snapshot/reload '+('restart persistent IDs/read/revoked/expired/same-name' if restart else 'setup/reload/unload/context/deny/technical-grant/stop'))
 
 
 if __name__ == '__main__':

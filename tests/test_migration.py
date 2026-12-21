@@ -238,7 +238,7 @@ def test_ordered_upgrade_from_v2_preserves_explicit_ha_binding(modules,tmp_path)
         assert db.identity('ha-explicit').scopes==frozenset({'diary:read'})
         assert db.get_connection().execute('SELECT id FROM subjects WHERE legacy_user_id=1').fetchone()[0]=='explicit-owner'
         assert db.get_connection().execute("SELECT status FROM subjects WHERE legacy_user_id=2").fetchone()[0]=='legacy_unbound'
-        assert [r[0] for r in db.get_connection().execute('SELECT version FROM schema_migrations ORDER BY version')]==[1,2,3,4]
+        assert [r[0] for r in db.get_connection().execute('SELECT version FROM schema_migrations ORDER BY version')]==[1,2,3,4,5]
         assert db.get_connection().execute('SELECT COUNT(*) FROM diary_entries').fetchone()[0]==2
     finally:
         db.close()
@@ -252,7 +252,7 @@ def test_ordered_upgrade_from_v1(modules,tmp_path):
     db=modules.database.NutritionDatabase(str(path),str(tmp_path))
     try:
         db.initialize()
-        assert [r[0] for r in db.get_connection().execute('SELECT version FROM schema_migrations ORDER BY version')]==[1,2,3,4]
+        assert [r[0] for r in db.get_connection().execute('SELECT version FROM schema_migrations ORDER BY version')]==[1,2,3,4,5]
         assert db.get_connection().execute('SELECT COUNT(*) FROM diary_entries').fetchone()[0]==2
         assert db.get_connection().execute('SELECT COUNT(*) FROM identities').fetchone()[0]==0
     finally:

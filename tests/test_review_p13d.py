@@ -157,7 +157,7 @@ def test_f05_v3_upgrade_backup_restore(modules,tmp_path):
     c.commit();c.close()
     db=modules.database.NutritionDatabase(str(path),str(tmp_path))
     try:
-        db.initialize();assert db.get_connection().execute('PRAGMA user_version').fetchone()[0]==4
+        db.initialize();assert db.get_connection().execute('PRAGMA user_version').fetchone()[0]==5
         assert db.identity('ha-owner').subject=='owner'
         assert db.get_connection().execute('SELECT consumed_scaled FROM diary_snapshot_nutrients').fetchone()[0]==1234
         backups=list(tmp_path.glob('*.backup'));assert len(backups)==1
