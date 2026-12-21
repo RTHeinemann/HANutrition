@@ -391,6 +391,6 @@ def test_f11_historical_known_without_nutrient_review_is_not_newly_trusted(modul
             await rt.worker(rt.db.book_snapshot,a,'alice',r,100,'2026-12-22')
             latest=await rt.worker(lambda:tuple(rt.db.get_connection().execute("SELECT n.consumed_scaled,n.status FROM diary_snapshot_nutrients n JOIN diary_entry_revisions e ON e.id=n.entry_revision_id WHERE e.local_date='2026-12-22' AND n.code='protein'").fetchone()))
             assert latest==(None,'legacy_unverified')
-            assert await rt.worker(lambda:[tuple(row) for row in rt.db.get_connection().execute('SELECT * FROM diary_snapshot_nutrients')])[:len(original)]==original
+            assert (await rt.worker(lambda:[tuple(row) for row in rt.db.get_connection().execute('SELECT * FROM diary_snapshot_nutrients')]))[:len(original)]==original
         finally:await rt.close()
     asyncio.run(run())

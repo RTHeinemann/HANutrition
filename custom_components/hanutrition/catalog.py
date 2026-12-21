@@ -88,7 +88,7 @@ class CatalogRepository:
               JOIN food_revisions revision ON revision.food_id=l.food_id
               JOIN food_revision_details d ON d.revision_id=revision.id
               JOIN food_revisions source ON source.id=d.origin_revision_id)
-            SELECT 1 FROM lineage l JOIN food_revisions r ON r.food_id=l.food_id
+            SELECT 1 FROM lineage l CROSS JOIN food_revisions r ON r.food_id=l.food_id
             WHERE r.basis_status='legacy_unverified' OR (?=0 AND EXISTS(
               SELECT 1 FROM food_nutrients n WHERE n.food_revision_id=r.id AND n.status='legacy_unverified')) LIMIT 1
             """,(food,int(basis_only))).fetchone())
@@ -120,6 +120,16 @@ class CatalogRepository:
             if before is not None and after is not None and tuple(before)==tuple(after):
                 c.execute('INSERT INTO nutrient_reviews VALUES(?,?,?,?)',(new,review['code'],review['actor_id'],review['evidence']))
 
+    def _review_statuses(self, food, revision, statuses):
+        """Historical stored Known is not proof of an individual human review.
+
+        Projection only: old revisions/snapshots remain immutable. Legitimate
+        copied human checks retain their revision-bound evidence rows.
+        """
+        if not self._legacy_lineage(food): return statuses
+        checked={r[0] for r in self.get_connection().execute('SELECT code FROM nutrient_reviews WHERE revision_id=?',(revision,))}
+        return {code:'legacy_unverified' if status in {'known','estimated'} and code not in checked else status for code,status in statuses.items()}
+
     def catalog_get(self, subject, food, revision=None, archived=False):
         if revision is not None: text(revision)
         header=self._visible(subject,food,archived)
@@ -132,6 +142,8 @@ class CatalogRepository:
             data['owner']={'subject_id':header['owner_subject_id'],'is_self':header['owner_subject_id']==subject}
         data['nutrients']={n['code']:dict(value=None if n['value_scaled'] is None else Decimal(n['value_scaled'])/1000,unit=n['unit'],status=n['status'],definition=n['definition'],method=n['method'],legacy_exact=n['legacy_exact']) for n in c.execute('SELECT * FROM food_nutrients WHERE food_revision_id=?',(r['id'],))}
         for code in CORE: data['nutrients'].setdefault(code,dict(value=None,unit='kcal' if code=='energy_kcal' else 'g',status='missing',definition=code,method=None,legacy_exact=None))
+        statuses=self._review_statuses(r['food_id'],r['id'],{code:n['status'] for code,n in data['nutrients'].items()})
+        for code,status in statuses.items(): data['nutrients'][code]['status']=status
         trusted=self._basis_trusted(r['id'])
         data['basis_status']='known' if trusted else 'legacy_unverified'
         data['normalized_basis']={'quantity':100,'unit':r['basis_unit']}

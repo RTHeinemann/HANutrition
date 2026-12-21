@@ -192,9 +192,12 @@ class Repository:
         c.execute('INSERT INTO diary_entries(id,subject_id,meal_id) VALUES(?,?,?)',(entry,subject,meal))
         c.execute('INSERT INTO diary_entry_revisions(id,entry_id,revision,food_revision_id,copied_name,quantity_scaled,basis_scaled,unit,occurred_at,local_date,timezone,time_precision,actor_id,reason) VALUES(?,?,1,?,?,?,?,?,?,?,?,?,?,?)',
             (revision,entry,food_revision,food['name'],amount,food['basis_scaled'],food['basis_unit'],occurred_at,local_date,timezone_name,'instant' if occurred_at else 'date_only',actor,'booking'))
-        for n in c.execute('SELECT * FROM food_nutrients WHERE food_revision_id=?',(food_revision,)).fetchall():
-            value = None if n['value_scaled'] is None or n['status']=='legacy_unverified' else int((Decimal(n['value_scaled'])*amount/food['basis_scaled']).quantize(Decimal(1), rounding=ROUND_HALF_EVEN))
-            c.execute('INSERT INTO diary_snapshot_nutrients VALUES(?,?,?,?,?,?,?,?,?,?)',(revision,n['code'],n['unit'],n['definition'],n['value_scaled'],value,None,n['status'],n['method'],'1'))
+        nutrients=c.execute('SELECT * FROM food_nutrients WHERE food_revision_id=?',(food_revision,)).fetchall()
+        statuses=self._review_statuses(food['food_id'],food_revision,{n['code']:n['status'] for n in nutrients})
+        for n in nutrients:
+            status=statuses[n['code']]
+            value = None if n['value_scaled'] is None or status=='legacy_unverified' else int((Decimal(n['value_scaled'])*amount/food['basis_scaled']).quantize(Decimal(1), rounding=ROUND_HALF_EVEN))
+            c.execute('INSERT INTO diary_snapshot_nutrients VALUES(?,?,?,?,?,?,?,?,?,?)',(revision,n['code'],n['unit'],n['definition'],n['value_scaled'],value,None,status,n['method'],'1'))
         c.execute("INSERT INTO audit_events(actor_id,subject_id,operation,object_id,revision,result) VALUES(?,?,'diary:create',?,1,'ok')",(actor,subject,entry))
         return entry
 
