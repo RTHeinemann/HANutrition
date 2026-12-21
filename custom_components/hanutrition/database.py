@@ -6,6 +6,8 @@ from datetime import datetime, date, timedelta
 from typing import Dict, List, Optional, Tuple, Any
 import json
 import logging
+from .storage import atomic, transaction, inspect_version, VERSION
+from contextlib import closing
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -77,12 +79,22 @@ class NutritionDatabase:
         self._conn: Optional[sqlite3.Connection] = None
     
     def initialize(self) -> None:
-        """Create database and tables if they don't exist."""
+        admission = inspect_version(self.db_path)
         os.makedirs(self.db_dir, exist_ok=True)
-        
         self._conn = sqlite3.connect(self.db_path)
         self._conn.row_factory = sqlite3.Row
-        
+        self._conn.execute("PRAGMA foreign_keys=ON")
+        if self._conn.execute("PRAGMA foreign_keys").fetchone()[0] != 1:
+            raise RuntimeError("Foreign keys unavailable")
+        self._conn.execute("PRAGMA busy_timeout=5000")
+        if admission == 'legacy':
+            with closing(sqlite3.connect(self.db_path + '.pre-v1.backup')) as backup:
+                self._conn.backup(backup)
+        with transaction(self._conn):
+            self._create_legacy_schema()
+            self._conn.execute(f"PRAGMA user_version={VERSION}")
+
+    def _create_legacy_schema(self):
         cursor = self._conn.cursor()
         
         # Users table
@@ -153,7 +165,6 @@ class NutritionDatabase:
             ON food_entries(meal_id)
         """)
         
-        self._conn.commit()
         
         # Seed with food database
         self._seed_food_database()
@@ -184,7 +195,6 @@ class NutritionDatabase:
             except Exception as e:
                 _LOGGER.error("HANutrition database operation failed")
         
-        self._conn.commit()
     
     def _ensure_default_user(self) -> None:
         """Create default user if no users exist."""
@@ -197,15 +207,15 @@ class NutritionDatabase:
                 INSERT INTO users (name, email, goal_calories, goal_protein, goal_carbs, goal_fat)
                 VALUES ('User', 'user@home.local', 2500, 200, 300, 70)
             """)
-            self._conn.commit()
             _LOGGER.info("Default user created")
     
     def get_connection(self) -> sqlite3.Connection:
         """Get database connection."""
-        if not self._conn:
-            self.initialize()
+        if self._conn is None:
+            raise RuntimeError("Database is closed")
         return self._conn
     
+    @atomic
     def log_meal(self, user_id: int, meal_type: str, food_name: str, 
                  calories: float, protein: float, carbs: float, fat: float,
                  serving_g: float = 100, quantity: float = 1) -> int:
@@ -235,26 +245,17 @@ class NutritionDatabase:
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """, (meal_id, food_name, calories, protein, carbs, fat, serving_g, quantity))
         
-        conn.commit()
         return cursor.lastrowid
     
-    def add_food_to_db(self, name: str, calories: float, protein: float, 
-                       carbs: float, fat: float, serving_g: float = 100) -> bool:
-        """Add a custom food to the database."""
-        conn = self.get_connection()
-        cursor = conn.cursor()
-        
-        try:
-            cursor.execute("""
-                INSERT OR REPLACE INTO food_db (name, calories, protein, carbs, fat, serving_g)
-                VALUES (?, ?, ?, ?, ?, ?)
-            """, (name.lower(), calories, protein, carbs, fat, serving_g))
-            conn.commit()
-            return True
-        except Exception as e:
-            _LOGGER.error("HANutrition database operation failed")
-            return False
-    
+    @atomic
+    def add_food_to_db(self, name, calories, protein, carbs, fat, serving_g=100):
+        self.get_connection().execute(
+            "INSERT INTO food_db(name,calories,protein,carbs,fat,serving_g) VALUES(?,?,?,?,?,?) "
+            "ON CONFLICT(name) DO UPDATE SET calories=excluded.calories, protein=excluded.protein, "
+            "carbs=excluded.carbs, fat=excluded.fat, serving_g=excluded.serving_g",
+            (name.lower(), calories, protein, carbs, fat, serving_g))
+        return True
+
     def search_food(self, query: str) -> List[Dict]:
         """Search food database."""
         conn = self.get_connection()
@@ -286,24 +287,13 @@ class NutritionDatabase:
         cursor.execute("SELECT * FROM users ORDER BY name")
         return [dict(row) for row in cursor.fetchall()]
     
-    def add_user(self, name: str, goal_calories: float = 2500,
-                 goal_protein: float = 200, goal_carbs: float = 300,
-                 goal_fat: float = 70) -> Optional[int]:
-        """Add a new user."""
-        conn = self.get_connection()
-        cursor = conn.cursor()
-        
-        try:
-            cursor.execute("""
-                INSERT INTO users (name, goal_calories, goal_protein, goal_carbs, goal_fat)
-                VALUES (?, ?, ?, ?, ?)
-            """, (name, goal_calories, goal_protein, goal_carbs, goal_fat))
-            conn.commit()
-            return cursor.lastrowid
-        except Exception as e:
-            _LOGGER.error("HANutrition database operation failed")
-            return None
-    
+    @atomic
+    def add_user(self, name, goal_calories=2500, goal_protein=200, goal_carbs=300, goal_fat=70):
+        return self.get_connection().execute(
+            "INSERT INTO users(name,goal_calories,goal_protein,goal_carbs,goal_fat) VALUES(?,?,?,?,?)",
+            (name,goal_calories,goal_protein,goal_carbs,goal_fat)).lastrowid
+
+    @atomic
     def set_active_user(self, user_id: int) -> bool:
         """Set active user."""
         conn = self.get_connection()
@@ -313,9 +303,8 @@ class NutritionDatabase:
         if not cursor.fetchone():
             return False
         
-        cursor.execute("UPDATE users SET active = 1")
+        cursor.execute("UPDATE users SET active = 0")
         cursor.execute("UPDATE users SET active = 1 WHERE id = ?", (user_id,))
-        conn.commit()
         return True
     
     def get_active_user_id(self) -> int:

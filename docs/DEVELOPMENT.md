@@ -42,3 +42,6 @@ Home Assistant 2026.12.1 / Python 3.14. Keine vorhandene DEV-Instanz als Testzie
 HA-native Tests gegen 2026.12.1, tatsächliche MCP-Actor-/Rückgabedatenweitergabe,
 Human-Confirmation-Identitäten, Aufbewahrungsfristen und numerische Grenzwerte.
 CI ist vorbereitet; erst der GitHub-Lauf kann dessen Remote-Ergebnis belegen.
+
+## P1.3
+Transaktionsregression vor/nach Fix, Fehler-/Cancellation-/Reopen-Verhalten und Schema: [P1.3](P1_3.md). REG01 und REG09 sind nun normale Tests.

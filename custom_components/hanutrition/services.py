@@ -139,7 +139,8 @@ def _book_quick(db, row, data):
     # Legacy exact lookup only. Portion/catalog revision changes belong to P1.4/5.
     food = FOOD_DATABASE.get(data["food_name"].lower())
     if food is None:
-        return None
+        from homeassistant.exceptions import HomeAssistantError
+        raise HomeAssistantError("HANutrition: food_not_found")
     quantity = data.get("quantity", 1)
     return db.log_meal(row, "snack", food["name"],
                        **{k: food[k] * quantity for k in ("calories", "protein", "carbs", "fat")},
