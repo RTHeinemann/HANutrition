@@ -75,12 +75,50 @@ class CatalogRepository:
         if row['current_revision']!=expected_version: raise CatalogError('conflict')
         return row
 
+    def _legacy_lineage(self, food, *, basis_only=False):
+        """Revision provenance, not the current Food-ID, carries the review duty.
+
+        UNION terminates even damaged/cyclic graphs; immutable source revisions
+        retain the original review duty through arbitrarily many private copies.
+        """
+        return bool(self.get_connection().execute("""
+            WITH RECURSIVE lineage(food_id) AS (
+              SELECT ? UNION
+              SELECT source.food_id FROM lineage l
+              JOIN food_revisions revision ON revision.food_id=l.food_id
+              JOIN food_revision_details d ON d.revision_id=revision.id
+              JOIN food_revisions source ON source.id=d.origin_revision_id)
+            SELECT 1 FROM lineage l JOIN food_revisions r ON r.food_id=l.food_id
+            WHERE r.basis_status='legacy_unverified' OR (?=0 AND EXISTS(
+              SELECT 1 FROM food_nutrients n WHERE n.food_revision_id=r.id AND n.status='legacy_unverified')) LIMIT 1
+            """,(food,int(basis_only))).fetchone())
+
     def _basis_trusted(self, revision):
         c=self.get_connection()
         r=c.execute('SELECT food_id,basis_status FROM food_revisions WHERE id=?',(revision,)).fetchone()
         if r['basis_status']!='known': return False
-        legacy=c.execute("SELECT 1 FROM food_revisions WHERE food_id=? AND basis_status='legacy_unverified'",(r['food_id'],)).fetchone()
-        return not legacy or bool(c.execute('SELECT 1 FROM basis_confirmations WHERE revision_id=?',(revision,)).fetchone())
+        return not self._legacy_lineage(r['food_id'],basis_only=True) or bool(c.execute('SELECT 1 FROM basis_confirmations WHERE revision_id=?',(revision,)).fetchone())
+
+    @staticmethod
+    def _same_nutrients(supplied, original):
+        # Compare stored precision and semantic status/definition, never interpret
+        # a full form as human verification. Missing core fields stay missing.
+        def canonical(values):
+            values={code:dict(item) for code,item in values.items()}
+            for code in CORE: values.setdefault(code,dict(value=None,status='missing',unit='kcal' if code=='energy_kcal' else 'g',definition=code))
+            return {code:(None if item['value'] is None else scaled(item['value']),item['unit'],item['status'],item['definition'],item.get('method'),item.get('legacy_exact')) for code,item in values.items()}
+        supplied={code:{**item,'legacy_exact':item.get('legacy_exact',original.get(code,{}).get('legacy_exact'))} for code,item in supplied.items()}
+        return canonical(supplied)==canonical(original)
+
+    def _copy_reviews(self, old, new, exclude=()):
+        c=self.get_connection()
+        for review in c.execute('SELECT * FROM nutrient_reviews WHERE revision_id=?',(old,)).fetchall():
+            if review['code'] in exclude: continue
+            fields='unit,definition,value_scaled,status,method,legacy_exact'
+            before=c.execute('SELECT '+fields+' FROM food_nutrients WHERE food_revision_id=? AND code=?',(old,review['code'])).fetchone()
+            after=c.execute('SELECT '+fields+' FROM food_nutrients WHERE food_revision_id=? AND code=?',(new,review['code'])).fetchone()
+            if before is not None and after is not None and tuple(before)==tuple(after):
+                c.execute('INSERT INTO nutrient_reviews VALUES(?,?,?,?)',(new,review['code'],review['actor_id'],review['evidence']))
 
     def catalog_get(self, subject, food, revision=None, archived=False):
         if revision is not None: text(revision)
@@ -93,7 +131,7 @@ class CatalogRepository:
         if header['visibility']!='public_import':
             data['owner']={'subject_id':header['owner_subject_id'],'is_self':header['owner_subject_id']==subject}
         data['nutrients']={n['code']:dict(value=None if n['value_scaled'] is None else Decimal(n['value_scaled'])/1000,unit=n['unit'],status=n['status'],definition=n['definition'],method=n['method'],legacy_exact=n['legacy_exact']) for n in c.execute('SELECT * FROM food_nutrients WHERE food_revision_id=?',(r['id'],))}
-        for code in CORE: data['nutrients'].setdefault(code,dict(value=None,unit='kcal' if code=='energy_kcal' else 'g',status='missing',definition=code,method=None))
+        for code in CORE: data['nutrients'].setdefault(code,dict(value=None,unit='kcal' if code=='energy_kcal' else 'g',status='missing',definition=code,method=None,legacy_exact=None))
         trusted=self._basis_trusted(r['id'])
         data['basis_status']='known' if trusted else 'legacy_unverified'
         data['normalized_basis']={'quantity':100,'unit':r['basis_unit']}
@@ -131,10 +169,14 @@ class CatalogRepository:
             if set(changes)-{'name','nutrients','portions','metadata','basis','unit','category'}: raise CatalogError('validation_error')
             if 'name' in changes and (not isinstance(changes['name'],str) or not changes['name'].strip()): raise CatalogError('validation_error')
             if (changes.get('metadata') or {}).get('barcode') is not None and not isinstance(changes['metadata']['barcode'],str): raise CatalogError('validation_error')
+            provided_values='nutrients' in changes
             values=changes.pop('nutrients',None)
-            if values is not None and self.get_connection().execute("SELECT 1 FROM food_revisions WHERE food_id=? AND basis_status='legacy_unverified'",(food,)).fetchone():
-                raise CatalogError('Individual nutrient review required')
-            if values is None and (('basis' in changes and Decimal(str(changes['basis']))!=old['basis']['quantity']) or ('unit' in changes and changes['unit']!=old['basis']['unit'])):
+            legacy=self._legacy_lineage(food)
+            if values is not None and self._same_nutrients(values,old['nutrients']): values=None
+            if values is not None and legacy: raise CatalogError('Individual nutrient review required')
+            if legacy and (('basis' in changes and scaled(changes['basis'],positive=True,maximum='1000000')!=scaled(old['basis']['quantity'],positive=True,maximum='1000000')) or ('unit' in changes and changes['unit']!=old['basis']['unit'])):
+                raise CatalogError('Explicit human basis confirmation required')
+            if not provided_values and (('basis' in changes and Decimal(str(changes['basis']))!=old['basis']['quantity']) or ('unit' in changes and changes['unit']!=old['basis']['unit'])):
                 raise CatalogError('Explicit nutrient values required for basis change')
             if values is None:
                 values=old['nutrients']
@@ -160,6 +202,7 @@ class CatalogRepository:
             c.execute('INSERT INTO '+table+'('+','.join(cols)+') SELECT '+','.join('?' if col==key else col for col in cols)+' FROM '+table+' WHERE '+key+'=?',(new,old))
         unit=c.execute('SELECT basis_unit FROM food_revisions WHERE id=?',(new,)).fetchone()[0]
         self._copy_portions(old,new,None,unit)
+        self._copy_reviews(old,new)
         self._carry_personal_portions(old,new)
 
     @atomic
@@ -167,7 +210,11 @@ class CatalogRepository:
         boolean(revoke);boolean(allow_copy);text(recipient)
         self._owned(subject,food,expected_version)
         c=self.get_connection()
-        if not c.execute("SELECT 1 FROM subjects WHERE id=? AND status='bound'",(recipient,)).fetchone(): raise CatalogError('not_found')
+        if revoke:
+            existing=c.execute('SELECT 1 FROM food_shares WHERE food_id=? AND subject_id=? UNION SELECT 1 FROM food_copy_permissions WHERE food_id=? AND subject_id=?',(food,recipient,food,recipient)).fetchone()
+            if not existing:
+                return c.execute('SELECT id FROM food_revisions WHERE food_id=? AND revision=?',(food,expected_version)).fetchone()[0]
+        elif not c.execute("SELECT 1 FROM subjects WHERE id=? AND status='bound'",(recipient,)).fetchone(): raise CatalogError('not_found')
         c.execute('DELETE FROM food_copy_permissions WHERE food_id=? AND subject_id=?',(food,recipient))
         if revoke: c.execute('DELETE FROM food_shares WHERE food_id=? AND subject_id=?',(food,recipient))
         else:
@@ -249,7 +296,9 @@ class CatalogRepository:
         c.execute('INSERT INTO food_nutrients('+','.join(cols)+') SELECT '+','.join('?' if x=='food_revision_id' else x for x in cols)+' FROM food_nutrients WHERE food_revision_id=?',(r,old['revision_id']))
         self._copy_portions(old['revision_id'],r,None,old['basis']['unit'])
         c.execute('INSERT INTO food_revision_details VALUES(?,?,?,?)',(r,old['category'],food,old['revision_id']))
-        # Legacy copies still require explicit basis confirmation.
+        c.execute('INSERT INTO basis_confirmations SELECT ?,actor_id,evidence,origin_revision FROM basis_confirmations WHERE revision_id=?',(r,old['revision_id']))
+        self._copy_reviews(old['revision_id'],r)
+        # A copy retains both original evidence and any outstanding review duty.
         return f,r
 
     def catalog_portion_quantity(self, subject, food, revision, portion_id, multiplier=1):
@@ -314,7 +363,7 @@ class CatalogRepository:
         # Individually selected values are reviewed; unselected legacy evidence remains unchanged.
         checked=nutrients_complete(values)
         nutrients=old['nutrients'];nutrients.update({k:checked[k] for k in values})
-        r=self.revise_food.__wrapped__(self,food,expected_version,old['name'],nutrients)
+        r=self.revise_food.__wrapped__(self,food,expected_version,old['name'],nutrients,review_codes=tuple(values))
         self.get_connection().executemany('INSERT INTO nutrient_reviews VALUES(?,?,?,?)',[(r,k,actor,evidence) for k in values])
         return r
 
@@ -333,14 +382,22 @@ class CatalogService:
         if not isinstance(operation,str) or operation not in SHAPES:
             return dict(api_version='1',request_id=uid(),error={'code':'validation_error'})
         gate='foods_read' if operation in {'get','search','portion_quantity'} else 'foods_share' if operation=='share' else 'foods_write'
-        await self.runtime.authorizer.authorize(hass,getattr(context,'user_id',None),subject,gate)
+        identity=await self.runtime.authorizer.authorize(hass,getattr(context,'user_id',None),subject,gate)
         if operation=='share':
             await self.runtime.authorizer.authorize(hass,getattr(context,'user_id',None),subject,'foods_write')
+            if identity.kind!='human' or identity.subject!=subject:
+                from .authorization import AccessDenied
+                raise AccessDenied()
         try: validate_request(operation,payload)
         except CatalogError:
             return dict(api_version='1',request_id=uid(),error={'code':'validation_error'})
         def work():
             db=self.runtime.db
+            if operation=='share':
+                fresh=db.identity(context.user_id)
+                if not fresh or not fresh.enabled or fresh.kind!='human' or fresh.subject!=subject or not {'foods:write','grants:manage'}<=fresh.scopes:
+                    from .authorization import AccessDenied
+                    raise AccessDenied()
             if operation=='review':
                 db._owned(subject,payload['food'],payload['expected_version'])
                 return db.review_food_nutrients(actor=context.user_id,**payload)

@@ -97,11 +97,18 @@ class NutritionDatabase(CatalogRepository, Repository):
         self._conn.execute("PRAGMA busy_timeout=5000")
         version = self._conn.execute("PRAGMA user_version").fetchone()[0]
         if version == VERSION:
+            from .migration_admission import retrospective_required, validate, attest
+            if retrospective_required(self._conn):
+                with transaction(self._conn):
+                    checked=validate(self._conn,version)
+                    backup=Path(self.db_path+'.pre-p14e-'+str(uuid4())+'.backup')
+                    migration.backup_database(self.db_path,backup)
+                    attest(self._conn,checked,backup.name)
             return
         with transaction(self._conn):
             if admission == 'fresh':
                 self._create_legacy_schema()
-            report = {'from_version':version,'normalized_history':'unchanged'} if version >= 3 else migration.preflight(self._conn)
+            report = {'from_version':version,'normalized_history':'unchanged'} if version >= 4 else migration.preflight(self._conn)
             if admission != 'fresh' and self.db_path != ':memory:':
                 backup = Path(self.db_path + '.pre-p13-' + str(uuid4()) + '.backup')
                 migration.backup_database(self.db_path, backup)
@@ -124,7 +131,7 @@ class NutritionDatabase(CatalogRepository, Repository):
             from .integrity import execute_sql
             execute_sql(self._conn,Path(__file__).with_name('schema_history').joinpath('catalog_v5.sql').read_text())
             self._conn.execute('INSERT INTO schema_migrations(version) VALUES(5)')
-            self._conn.execute("INSERT INTO migration_reports(version,report_json) VALUES(5,?)",(json.dumps({'from_version':version,'to_version':5,'normalized_history':'unchanged'}),))
+            self._conn.execute("INSERT INTO migration_reports(version,report_json) VALUES(5,?)",(json.dumps({'from_version':version,'to_version':5,'normalized_history':'unchanged','functional_preflight':version<=3}),))
             validate_structure(self._conn,5)
             self._conn.execute(f"PRAGMA user_version={VERSION}")
 

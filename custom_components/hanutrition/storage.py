@@ -41,6 +41,9 @@ def _inspect_readonly(path):
                 from .integrity import validate_structure
                 with closing(sqlite3.connect(Path(path).resolve().as_uri()+'?mode=ro', uri=True)) as checked:
                     validate_structure(checked,version)
+                    checked.row_factory=sqlite3.Row
+                    from .migration_admission import validate
+                    validate(checked,version)
                 return 'current'
     raise ValueError('Unknown or missing database version/schema')
 

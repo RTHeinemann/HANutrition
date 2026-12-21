@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 import sys
 sys.path.insert(0, '/config')
+sys.path.insert(0, '/checks')
 from homeassistant.core import HomeAssistant, Context
 from homeassistant.setup import async_setup_component
 from homeassistant.config_entries import ConfigEntry
@@ -93,11 +94,18 @@ async def main(restart=False):
         catalog=CatalogService(runtime)
         assert (await catalog.execute(hass,Context(user_id=alice.id),owner,'get',food=food))['data']['portions'][0]['quantity']==250
         assert (await catalog.execute(hass,Context(user_id=alice.id),owner,'portion_quantity',food=food,revision=revision,portion_id=personal))['data']['quantity']==250
-        expected={'personal':personal,'basis_food':basis_food,'basis_original':basis_original,'basis_renamed':basis_renamed,'basis_changed':basis_changed,'basis_personal':basis_personal,'food':food,'revision':revision,'alice':alice.id,'bob':bob.id,'jarvis':jarvis.id,'new_alice':new_alice.id,'subject':owner}
+        import check_p14e_runtime as p14e
+        safety=await p14e.create(hass,runtime,alice.id,owner,bob.id,bob_owner,jarvis.id)
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        runtime=hass.data['hanutrition']['runtime']
+        await p14e.verify(hass,runtime,safety,alice.id,owner,bob.id,jarvis.id)
+        expected={'p14e':safety,'personal':personal,'basis_food':basis_food,'basis_original':basis_original,'basis_renamed':basis_renamed,'basis_changed':basis_changed,'basis_personal':basis_personal,'food':food,'revision':revision,'alice':alice.id,'bob':bob.id,'jarvis':jarvis.id,'new_alice':new_alice.id,'subject':owner}
         Path('/config/synthetic-expectations.json').write_text(json.dumps(expected))
     else:
         expected=json.loads(Path('/config/synthetic-expectations.json').read_text())
         owner=expected['subject']
+        import check_p14e_runtime as p14e
+        await p14e.verify(hass,runtime,expected['p14e'],expected['alice'],owner,expected['bob'],expected['jarvis'])
         from custom_components.hanutrition.catalog import CatalogService
         item=(await CatalogService(runtime).execute(hass,Context(user_id=expected['alice']),owner,'get',food=expected['food']))['data']
         assert item['revision_id']==expected['revision'] and item['portions'][0]['quantity']==250

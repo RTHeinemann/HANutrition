@@ -43,16 +43,17 @@ def aliases_valid(value):
     for item in value: text(item)
 
 
-def nutrients_valid(values):
+def nutrients_valid(values, *, passthrough=False):
     require(isinstance(values,dict))
     required={'value','status','unit','definition'}
     for code,item in values.items():
         text(code)
-        require(isinstance(item,dict) and required<=set(item) and set(item)<=required|{'method'})
-        require(isinstance(item['definition'],str) and item['definition']==code)
+        require(isinstance(item,dict) and required<=set(item) and set(item)<=required|({'method','legacy_exact'} if passthrough else {'method'}))
+        require(isinstance(item['definition'],str) and bool(item['definition']) and (passthrough or item['definition']==code))
+        if 'legacy_exact' in item: require(item['legacy_exact'] is None or isinstance(item['legacy_exact'],str))
         text(item['unit'])
-        require(isinstance(item['status'],str) and item['status'] in {'known','missing','estimated'})
-        require((item['status']=='missing')==(item['value'] is None))
+        require(isinstance(item['status'],str) and item['status'] in ({'known','missing','estimated','legacy_unverified'} if passthrough else {'known','missing','estimated'}))
+        require((item['status']=='missing' and item['value'] is None) or (item['status']=='legacy_unverified' and passthrough) or (item['status'] in {'known','estimated'} and item['value'] is not None))
         if item.get('method') is not None: text(item['method'])
         if item['status']=='estimated': text(item.get('method'))
         if item['value'] is not None: numeric(item['value'])
@@ -95,7 +96,7 @@ def validate_request(operation,payload):
         elif key in {'category','revision'}: text(value,nullable=operation!='portion_quantity')
         elif key=='expected_version': version(value)
         elif key in {'archived','revoke','allow_copy','favorites','favorite'}: boolean(value)
-        elif key in {'nutrients','values'}: nutrients_valid(value)
+        elif key in {'nutrients','values'}: nutrients_valid(value,passthrough=operation=='update')
         elif key=='portions': portions_shape(value)
         elif key=='aliases': aliases_valid(value)
         elif key=='metadata': metadata_valid(value)

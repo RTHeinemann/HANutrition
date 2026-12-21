@@ -149,7 +149,7 @@ class Repository:
                 None if value is None else scaled(value),status,item.get('method'),item.get('legacy_exact')))
 
     @atomic
-    def revise_food(self, food, expected_version, name, nutrients, *, portions=None, metadata=None, basis=None, unit=None, category=...):
+    def revise_food(self, food, expected_version, name, nutrients, *, portions=None, metadata=None, basis=None, unit=None, category=..., review_codes=()):
         c = self.get_connection()
         old = c.execute('SELECT r.* FROM foods f JOIN food_revisions r ON r.food_id=f.id AND r.revision=f.current_revision WHERE f.id=? AND f.current_revision=?',(food,expected_version)).fetchone()
         if old is None:
@@ -162,8 +162,10 @@ class Repository:
             c.execute('INSERT INTO food_revision_details SELECT ?,category,origin_food_id,origin_revision_id FROM food_revision_details WHERE revision_id=?',(revision,old['id']))
         else:
             c.execute('INSERT INTO food_revision_details VALUES(?,?,?,?)',(revision,category,detail['origin_food_id'] if detail else None,detail['origin_revision_id'] if detail else None))
-        if basis is None and unit is None:
+        same_basis=(basis is None or scaled(basis,positive=True,maximum='1000000')==old['basis_scaled']) and (unit is None or unit==old['basis_unit'])
+        if same_basis:
             c.execute('INSERT INTO basis_confirmations SELECT ?,actor_id,evidence,origin_revision FROM basis_confirmations WHERE revision_id=?',(revision,old['id']))
+        if same_basis: self._copy_reviews(old['id'],revision,exclude=review_codes)
         self._carry_personal_portions(old['id'],revision)
         c.execute('UPDATE foods SET current_revision=current_revision+1 WHERE id=? AND current_revision=?',(food,expected_version))
         return revision
@@ -183,9 +185,7 @@ class Repository:
         shared=c.execute('SELECT 1 FROM food_shares WHERE food_id=? AND subject_id=?',(food['food_id'],subject)).fetchone()
         if header['deleted_at'] is not None or not (header['owner_subject_id']==subject or header['visibility']=='public_import' or (header['visibility']=='shared' and shared)):
             raise ValueError('Food unavailable for subject')
-        legacy=c.execute("SELECT 1 FROM food_revisions WHERE food_id=? AND basis_status='legacy_unverified'",(food['food_id'],)).fetchone()
-        confirmed=c.execute('SELECT 1 FROM basis_confirmations WHERE revision_id=?',(food_revision,)).fetchone()
-        if food['basis_status'] != 'known' or (legacy and not confirmed):
+        if not self._basis_trusted(food_revision):
             raise ValueError('Unverified legacy food basis')
         meal,entry,revision=uid(),uid(),uid()
         c.execute("INSERT INTO diary_meals(id,subject_id,local_date,meal_type) VALUES(?,?,?,'snack')",(meal,subject,local_date))
@@ -225,7 +225,10 @@ class Repository:
         row=dict(old);row.update(id=uid(),revision=expected_version+1,basis_scaled=scaled(basis,positive=True,maximum='1000000'),basis_unit=unit,basis_status='known',created_at=datetime.now(timezone.utc).isoformat())
         c.execute('INSERT INTO food_revisions('+','.join(row)+') VALUES('+','.join('?' for _ in row)+')',tuple(row.values()))
         columns=[r[1] for r in c.execute('PRAGMA table_info(food_nutrients)')]
-        c.execute('INSERT INTO food_nutrients('+','.join(columns)+') SELECT '+','.join('?' if col=='food_revision_id' else col for col in columns)+' FROM food_nutrients WHERE food_revision_id=?',(row['id'],old['id']))
+        same_basis=(row['basis_scaled'],unit)==(old['basis_scaled'],old['basis_unit']) and self._basis_trusted(old['id'])
+        expressions=['?' if col=='food_revision_id' else "CASE WHEN status='missing' THEN 'missing' ELSE 'legacy_unverified' END" if col=='status' and not same_basis else col for col in columns]
+        c.execute('INSERT INTO food_nutrients('+','.join(columns)+') SELECT '+','.join(expressions)+' FROM food_nutrients WHERE food_revision_id=?',(row['id'],old['id']))
+        if same_basis: self._copy_reviews(old['id'],row['id'])
         self._copy_portions(old['id'],row['id'],None,unit)
         c.execute('INSERT INTO food_revision_details SELECT ?,category,origin_food_id,origin_revision_id FROM food_revision_details WHERE revision_id=?',(row['id'],old['id']))
         self._carry_personal_portions(old['id'],row['id'])
