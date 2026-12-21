@@ -1,0 +1,152 @@
+{
+  "code_commit": "9c97d35dac19d8a916f85ba914c83c9ad1388b59",
+  "machine": "x86_64",
+  "python": "3.14.4",
+  "repetitions": 3,
+  "results": [
+    {
+      "foreign_private_result_count": 0,
+      "private_foreign": 25,
+      "private_own": 25,
+      "public": 50,
+      "rows": 152,
+      "samples": [
+        {
+          "count": 75,
+          "limit": 10,
+          "median_ms": 10.485,
+          "returned": 10,
+          "samples_ms": [
+            10.281,
+            10.485,
+            10.633
+          ],
+          "sql_statements": 1060
+        },
+        {
+          "count": 75,
+          "limit": 50,
+          "median_ms": 19.895,
+          "returned": 50,
+          "samples_ms": [
+            18.965,
+            19.895,
+            24.431
+          ],
+          "sql_statements": 1060
+        },
+        {
+          "count": 75,
+          "limit": 200,
+          "median_ms": 28.717,
+          "returned": 75,
+          "samples_ms": [
+            27.214,
+            28.717,
+            32.277
+          ],
+          "sql_statements": 1060
+        }
+      ],
+      "sqlite_page_bytes": 454656,
+      "synthetic_foods": 100
+    },
+    {
+      "foreign_private_result_count": 0,
+      "private_foreign": 250,
+      "private_own": 250,
+      "public": 500,
+      "rows": 1052,
+      "samples": [
+        {
+          "count": 750,
+          "limit": 10,
+          "median_ms": 80.3,
+          "returned": 10,
+          "samples_ms": [
+            89.137,
+            80.3,
+            79.244
+          ],
+          "sql_statements": 9160
+        },
+        {
+          "count": 750,
+          "limit": 50,
+          "median_ms": 90.028,
+          "returned": 50,
+          "samples_ms": [
+            90.028,
+            96.194,
+            86.392
+          ],
+          "sql_statements": 9160
+        },
+        {
+          "count": 750,
+          "limit": 200,
+          "median_ms": 121.527,
+          "returned": 200,
+          "samples_ms": [
+            121.527,
+            117.296,
+            124.89
+          ],
+          "sql_statements": 9160
+        }
+      ],
+      "sqlite_page_bytes": 905216,
+      "synthetic_foods": 1000
+    },
+    {
+      "foreign_private_result_count": 0,
+      "private_foreign": 750,
+      "private_own": 750,
+      "public": 1500,
+      "rows": 3052,
+      "samples": [
+        {
+          "count": 2250,
+          "limit": 10,
+          "median_ms": 254.442,
+          "returned": 10,
+          "samples_ms": [
+            254.442,
+            247.663,
+            259.536
+          ],
+          "sql_statements": 27160
+        },
+        {
+          "count": 2250,
+          "limit": 50,
+          "median_ms": 248.762,
+          "returned": 50,
+          "samples_ms": [
+            247.288,
+            258.342,
+            248.762
+          ],
+          "sql_statements": 27160
+        },
+        {
+          "count": 2250,
+          "limit": 200,
+          "median_ms": 284.293,
+          "returned": 200,
+          "samples_ms": [
+            289.045,
+            279.514,
+            284.293
+          ],
+          "sql_statements": 27160
+        }
+      ],
+      "sqlite_page_bytes": 1937408,
+      "synthetic_foods": 3000
+    }
+  ],
+  "sqlite": "3.46.1",
+  "storage": "isolated SQLite :memory:",
+  "transport": "internal CatalogService; synthetic HA auth double"
+}
