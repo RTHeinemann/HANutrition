@@ -2,6 +2,11 @@
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Protocol
+import inspect
+
+
+async def resolved(value):
+    return await value if inspect.isawaitable(value) else value
 
 from homeassistant.exceptions import HomeAssistantError
 
@@ -79,7 +84,7 @@ class Authorizer:
         if not actor or not isinstance(subject, str) or not subject or not scope:
             raise AccessDenied()
         user = await hass.auth.async_get_user(actor)
-        identity = self.identities.get(actor)
+        identity = await resolved(self.identities.get(actor))
         if (user is None or not user.is_active or identity is None
                 or not identity.enabled or identity.kind not in {"human", "technical"}
                 or scope not in identity.scopes):
@@ -90,6 +95,26 @@ class Authorizer:
             raise AccessDenied()
         if identity.kind == "human" and identity.subject == subject:
             return identity
-        if not self.grants.allows(actor, subject, scope, datetime.now(timezone.utc)):
+        if not await resolved(self.grants.allows(actor, subject, scope, datetime.now(timezone.utc))):
             raise AccessDenied()
         return identity
+
+
+class PersistentIdentities:
+    """Every lookup is freshly queued on the database owner thread."""
+    def __init__(self, runtime):
+        self.runtime = runtime
+
+    async def get(self, actor):
+        return await self.runtime.worker(self.runtime.db.identity, actor)
+
+    async def legacy_row(self, subject):
+        return await self.runtime.worker(self.runtime.db.subject_row, subject)
+
+
+class PersistentGrants:
+    def __init__(self, runtime):
+        self.runtime = runtime
+
+    async def allows(self, actor, subject, scope, now):
+        return await self.runtime.worker(self.runtime.db.allows, actor, subject, scope, now)

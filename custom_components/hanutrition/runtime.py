@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from homeassistant.exceptions import HomeAssistantError
 
-from .authorization import Authorizer, MemoryIdentities, MemoryGrants
+from .authorization import Authorizer, PersistentIdentities, PersistentGrants, resolved
 from .database import NutritionDatabase
 
 
@@ -20,7 +20,7 @@ class Runtime:
         self.lock = asyncio.Lock()
         self.loaded = False
         self.closed = False
-        self.authorizer = Authorizer(MemoryIdentities(), MemoryGrants())
+        self.authorizer = Authorizer(PersistentIdentities(self), PersistentGrants(self))
 
     async def worker(self, fn, *args):
         future = asyncio.get_running_loop().run_in_executor(self.executor, fn, *args)
@@ -67,7 +67,7 @@ class Runtime:
             await self.authorizer.authorize(
                 hass, getattr(getattr(call, "context", None), "user_id", None),
                 subject, operation)
-            row = self.authorizer.identities.legacy_row(subject)
+            row = await resolved(self.authorizer.identities.legacy_row(subject))
             if not isinstance(row, int) or row <= 0:
                 from .authorization import AccessDenied
                 raise AccessDenied()

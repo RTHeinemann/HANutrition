@@ -8,6 +8,7 @@ import json
 import logging
 from .storage import atomic, transaction, inspect_version, VERSION
 from contextlib import closing
+from .persistence import Repository, install, scaled
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -69,7 +70,7 @@ FOOD_DATABASE: Dict[str, Dict[str, Any]] = {
 }
 
 
-class NutritionDatabase:
+class NutritionDatabase(Repository):
     """SQLite database for nutrition tracking."""
     
     def __init__(self, db_path: str, db_dir: str):
@@ -92,6 +93,7 @@ class NutritionDatabase:
                 self._conn.backup(backup)
         with transaction(self._conn):
             self._create_legacy_schema()
+            install(self._conn)
             self._conn.execute(f"PRAGMA user_version={VERSION}")
 
     def _create_legacy_schema(self):

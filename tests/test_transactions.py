@@ -51,6 +51,7 @@ def test_cancellation_drains_worker_before_unload_and_reopen(modules, tmp_path):
     async def run():
         runtime = modules.runtime.Runtime(str(tmp_path/'db'), str(tmp_path))
         await runtime.open()
+        runtime.authorizer = modules.authorization.Authorizer(modules.authorization.MemoryIdentities(), modules.authorization.MemoryGrants())
         ids = runtime.authorizer.identities
         ids.identities['alice'] = modules.authorization.Identity('human','alice',frozenset({'diary:write'}))
         ids.rows['alice'] = 1

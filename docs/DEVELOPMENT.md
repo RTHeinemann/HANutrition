@@ -45,3 +45,8 @@ CI ist vorbereitet; erst der GitHub-Lauf kann dessen Remote-Ergebnis belegen.
 
 ## P1.3
 Transaktionsregression vor/nach Fix, Fehler-/Cancellation-/Reopen-Verhalten und Schema: [P1.3](P1_3.md). REG01 und REG09 sind nun normale Tests.
+
+Native P1.3-Prüfung: `scripts/check_ha_runtime.py` startet nach sauberem HA-Stopp
+einen zweiten Python-Prozess im selben synthetischen tmpfs. Damit werden echte
+HA-Auth-/Entry-/SQLite-Persistenz, Reload, Neustart und persistente Grants geprüft.
+Dieses Skript niemals gegen bestehende Konfiguration ausführen.

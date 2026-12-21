@@ -1,7 +1,7 @@
 """Explicit personal-state publication; never restore private historic state."""
 from homeassistant.components.sensor import SensorEntity
 from .const import DOMAIN
-from .authorization import AccessDenied
+from .authorization import AccessDenied, resolved
 
 VISIBILITY_WARNING = (
     "Personal sensor values are published into HA state and history and may be "
@@ -58,7 +58,7 @@ class PersonalCaloriesSensor(SensorEntity):
                 # State publication is human opt-in only, not an agent grant.
                 if identity.kind != "human" or identity.subject != self.subject:
                     return
-                row = runtime.authorizer.identities.legacy_row(self.subject)
+                row = await resolved(runtime.authorizer.identities.legacy_row(self.subject))
                 if not isinstance(row, int) or row <= 0:
                     return
                 def read():

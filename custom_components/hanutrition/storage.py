@@ -4,7 +4,7 @@ from functools import wraps
 from pathlib import Path
 import sqlite3
 
-VERSION = 1
+VERSION = 2
 LEGACY_TABLES = {'users', 'meals', 'food_entries', 'food_db'}
 
 
@@ -21,7 +21,7 @@ def inspect_version(path):
         return 'fresh'
     if version == 0 and tables == LEGACY_TABLES:
         return 'legacy'
-    if version == VERSION and LEGACY_TABLES <= tables:
+    if 1 <= version <= VERSION and LEGACY_TABLES <= tables:
         return 'current'
     raise ValueError('Unknown or missing database version/schema')
 
