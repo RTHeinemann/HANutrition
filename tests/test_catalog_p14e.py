@@ -365,3 +365,32 @@ def test_f12_full_form_without_readonly_original_evidence_preserves_it(modules,t
             current=(await env.call('alice',a,'get',food=f))['data']
             assert current['nutrients']==item['nutrients']
         env.loop.run_until_complete(run())
+
+
+def test_f11_historical_known_without_nutrient_review_is_not_newly_trusted(modules,tmp_path,historical):
+    old=historical('94a40be');path=tmp_path/'old-known.db';db=old.NutritionDatabase(str(path),str(tmp_path));db.initialize()
+    try:
+        a=db.create_subject();db.configure_identity('alice','human',a,{'foods:read','foods:write','grants:manage'})
+        root=db.get_connection().execute("SELECT f.id FROM foods f JOIN subjects s ON s.id=f.owner_subject_id WHERE s.status='legacy_unbound' LIMIT 1").fetchone()[0]
+        f,_=db.catalog_adopt_legacy('alice',root,'historical explicit selection')
+        db.confirm_food_basis(f,1,100,'g','alice','historical basis only')
+        copied,_=db.catalog_duplicate(a,f)
+        db.catalog_update(a,copied,1,nutrients={'protein':n(99)})
+        r=db.confirm_food_basis(copied,2,100,'g','alice','historical basis only, not a nutrient review')
+        db.book_snapshot(a,'alice',r,100,'2026-12-21')
+        original=[tuple(row) for row in db.get_connection().execute('SELECT * FROM diary_snapshot_nutrients')]
+    finally:db.close()
+    async def run():
+        rt=modules.runtime.Runtime(str(path),str(tmp_path));await rt.open()
+        try:
+            hass=NS(auth=NS(async_get_user=AsyncMock(return_value=NS(is_active=True,groups=[]))))
+            item=(await rt.catalog.execute(hass,NS(user_id='alice'),a,'get',food=copied))['data']
+            assert item['basis_status']=='known'
+            assert item['nutrients']['protein']['status']=='legacy_unverified'
+            assert item['normalized_nutrients']['protein']['value'] is None
+            await rt.worker(rt.db.book_snapshot,a,'alice',r,100,'2026-12-22')
+            latest=await rt.worker(lambda:tuple(rt.db.get_connection().execute("SELECT n.consumed_scaled,n.status FROM diary_snapshot_nutrients n JOIN diary_entry_revisions e ON e.id=n.entry_revision_id WHERE e.local_date='2026-12-22' AND n.code='protein'").fetchone()))
+            assert latest==(None,'legacy_unverified')
+            assert await rt.worker(lambda:[tuple(row) for row in rt.db.get_connection().execute('SELECT * FROM diary_snapshot_nutrients')])[:len(original)]==original
+        finally:await rt.close()
+    asyncio.run(run())
