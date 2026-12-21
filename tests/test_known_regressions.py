@@ -21,7 +21,7 @@ def test_switch_selects_only_requested_user(db):
     assert db.get_active_user_id() == bob
 
 
-def test_booking_without_trusted_mapping_denied(modules, hass, db, identities):
+def test_booking_while_unloaded_denied(modules, hass, db, identities):
     call = SimpleNamespace(data={"subject": "alice", "food_name": "reis"},
                            context=SimpleNamespace(user_id="test-bob"))
     with pytest.raises(modules.runtime.Unavailable):
@@ -36,9 +36,16 @@ def test_custom_food_can_be_booked(modules, hass, db):
     assert db.get_daily_totals()["calories"] == 123
 
 
-def test_ambiguous_search_does_not_book(modules, hass, db):
+def test_exact_quick_lookup_never_books_other_substring_match(modules, hass, db):
     modules.services._book_quick(db, 1, {"food_name": "ei", "quantity": 1})
     assert db.get_daily_totals()["calories"] == 155  # exact ei, never reis
+
+
+def test_partial_quick_lookup_does_not_book(modules, db):
+    # 'e' is contained in multiple seed keys; it is not an explicit selection.
+    assert modules.services._book_quick(db, 1, {"food_name": "e", "quantity": 1}) is None
+    assert db.get_daily_meal_count() == 0
+    assert db.get_connection().execute("SELECT COUNT(*) FROM food_entries").fetchone()[0] == 0
 
 
 @defect("REG-05 portion mass omitted; P1.5")

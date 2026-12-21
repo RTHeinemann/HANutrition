@@ -1,5 +1,6 @@
 import asyncio
 import importlib.util
+import sqlite3
 import threading
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
@@ -99,9 +100,17 @@ def test_lifecycle_failures_reload(modules, tmp_path):
         hass.config_entries.async_unload_platforms.return_value = False
         assert not await integration.async_unload_entry(hass, NS())
         assert old.loaded
+        hass.config_entries.async_unload_platforms.side_effect = ValueError('synthetic unload failure')
+        with pytest.raises(ValueError, match='synthetic unload failure'):
+            await integration.async_unload_entry(hass, NS())
+        assert hass.data['hanutrition']['runtime'] is old
+        assert old.loaded and not old.closed and not old.executor._shutdown
+        assert await old.worker(lambda: old.db.get_connection().execute("SELECT 1").fetchone()[0]) == 1
+        hass.config_entries.async_unload_platforms.side_effect = None
         hass.config_entries.async_unload_platforms.return_value = True
         assert await integration.async_unload_entry(hass, NS())
-        assert not old.loaded
+        assert not old.loaded and old.closed and old.db._conn is None
+        assert old.executor._shutdown and all(not thread.is_alive() for thread in old.executor._threads)
         hass.config_entries.async_forward_entry_setups.side_effect = ValueError('synthetic')
         with pytest.raises(ValueError):
             await integration.async_setup_entry(hass, NS())
@@ -166,3 +175,140 @@ def test_payload_roles_rejected_by_schema(modules):
             schema(data)  # explicit subject mandatory
         with pytest.raises(vol.Invalid):
             schema(dict(data,subject='alice',role='admin'))
+
+
+def test_concurrent_distinct_owners_and_denied_requests_never_mix(modules, tmp_path):
+    async def run():
+        a, ids, grants, users, hass, auth = environment(modules)
+        runtime = modules.runtime.Runtime(str(tmp_path/'db'), str(tmp_path))
+        await runtime.open()
+        hass.data = {'hanutrition': {'runtime': runtime}}
+        hass.services = NS(async_call=AsyncMock())
+        runtime.authorizer = auth
+        try:
+            bob_row = await runtime.worker(runtime.db.add_user, 'Synthetic second owner')
+            assert bob_row == 2 and ids.rows == {'alice': 1, 'bob': bob_row}
+            assert await runtime.worker(runtime.db.get_user_by_id, 1) is not None
+            assert await runtime.worker(runtime.db.get_user_by_id, bob_row) is not None
+            grants.grants.append(a.Grant('jarvis', 'alice', 'diary:read',
+                                        datetime.now(timezone.utc)+timedelta(hours=1)))
+            start = asyncio.Event()
+
+            async def submit(actor, subject, calories, protein, denied=False):
+                await start.wait()
+                call = NS(data={'subject': subject, 'meal_type': 'snack',
+                                'food_name': 'Synthetic concurrent manual entry',
+                                'calories': calories, 'protein': protein,
+                                'carbs': 0, 'fat': 0, 'quantity': 1, 'serving_g': 100},
+                          context=NS(user_id=actor))
+                if denied:
+                    with pytest.raises(a.AccessDenied):
+                        await modules.services._handle_log_meal(hass, call)
+                    return 'denied'
+                await modules.services._handle_log_meal(hass, call)
+                return subject
+
+            requests = []
+            for _ in range(17):
+                requests.extend([asyncio.create_task(submit('alice', 'alice', 7, 2)),
+                                 asyncio.create_task(submit('jarvis', 'alice', 9000, 9000, True)),
+                                 asyncio.create_task(submit('bob', 'alice', 8000, 8000, True))])
+            for _ in range(13):
+                requests.extend([asyncio.create_task(submit('bob', 'bob', 11, 3)),
+                                 asyncio.create_task(submit('alice', 'bob', 7000, 7000, True)),
+                                 asyncio.create_task(submit('jarvis', 'bob', 6000, 6000, True))])
+            start.set()
+            results = await asyncio.gather(*requests)
+            assert results.count('alice') == 17
+            assert results.count('bob') == 13
+            assert results.count('denied') == 60
+
+            def per_owner():
+                return [tuple(row) for row in runtime.db.get_connection().execute(
+                    "SELECT m.user_id, COUNT(*), SUM(e.calories), SUM(e.protein) "
+                    "FROM meals m JOIN food_entries e ON e.meal_id=m.id "
+                    "GROUP BY m.user_id ORDER BY m.user_id")]
+            # Direct owner-filtered SQLite evidence, never get_active_user_id/totals.
+            assert await runtime.worker(per_owner) == [(1, 17, 119, 34), (2, 13, 143, 39)]
+            hass.services.async_call.assert_not_awaited()
+        finally:
+            await runtime.close()
+    asyncio.run(run())
+
+
+def test_loaded_booking_uses_authenticated_bob_row_and_requires_mapping(modules, tmp_path):
+    async def run():
+        a, ids, grants, users, hass, auth = environment(modules)
+        runtime = modules.runtime.Runtime(str(tmp_path/'db'), str(tmp_path))
+        await runtime.open()
+        runtime.authorizer = auth
+        hass.data = {'hanutrition': {'runtime': runtime}}
+        hass.services = NS(async_call=AsyncMock())
+        try:
+            bob_row = await runtime.worker(runtime.db.add_user, 'Bob display name is not identity')
+            assert bob_row == 2
+            ids.rows['bob'] = bob_row
+            call = NS(data={'subject': 'bob', 'food_name': 'reis', 'quantity': 2},
+                      context=NS(user_id='bob'))
+            await modules.services._handle_log_quick(hass, call)
+            del ids.rows['bob']
+            with pytest.raises(a.AccessDenied):
+                await modules.services._handle_log_quick(hass, call)
+            ids.rows['bob'] = 9999  # Mapping to a missing person must not create data.
+            with pytest.raises(a.AccessDenied):
+                await modules.services._handle_log_quick(hass, call)
+            def rows():
+                return [tuple(row) for row in runtime.db.get_connection().execute(
+                    "SELECT m.user_id, COUNT(*), SUM(e.calories) FROM meals m "
+                    "JOIN food_entries e ON e.meal_id=m.id GROUP BY m.user_id")]
+            assert await runtime.worker(rows) == [(bob_row, 1, 260)]
+            hass.services.async_call.assert_not_awaited()
+        finally:
+            await runtime.close()
+    asyncio.run(run())
+
+
+def test_setup_database_initialize_failure_closes_resources_and_allows_retry(modules, tmp_path, monkeypatch):
+    spec = importlib.util.spec_from_file_location('hn_unit.integration',
+        ROOT/'custom_components/hanutrition/__init__.py', submodule_search_locations=None)
+    integration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(integration)
+    created = []
+
+    def record_runtime(*args):
+        runtime = modules.runtime.Runtime(*args)
+        created.append(runtime)
+        return runtime
+
+    monkeypatch.setattr(integration, 'Runtime', record_runtime)
+
+    async def run():
+        directory = tmp_path/'hanutrition'
+        directory.mkdir()
+        path = directory/'hanutrition.db'
+        # Real SQLite initialize failure after connection creation, not a mocked error.
+        path.write_bytes(b'Not a SQLite database; synthetic corrupt test input.\n' * 20)
+        hass = NS(data={}, bus=NS(async_listen_once=lambda *args: lambda: None),
+                  config=NS(path=lambda name: str(tmp_path/name)),
+                  services=NS(async_register=lambda *args: None),
+                  config_entries=NS(async_forward_entry_setups=AsyncMock(),
+                                    async_unload_platforms=AsyncMock(return_value=True)))
+        await integration.async_setup(hass, {})
+        with pytest.raises(sqlite3.DatabaseError):
+            await integration.async_setup_entry(hass, NS())
+        assert 'runtime' not in hass.data['hanutrition']
+        failed = created[0]
+        assert not failed.loaded and failed.db._conn is None
+        assert failed.executor._shutdown
+        assert all(not thread.is_alive() for thread in failed.executor._threads)
+        hass.config_entries.async_forward_entry_setups.assert_not_awaited()
+        hass.config_entries.async_unload_platforms.assert_not_awaited()
+        path.unlink()  # Remove only this test's synthetic corrupt input for retry.
+        try:
+            assert await integration.async_setup_entry(hass, NS())
+            assert hass.data['hanutrition']['runtime'] is created[1]
+            assert created[1].loaded
+        finally:
+            await integration.async_unload_entry(hass, NS())
+        assert created[1].db._conn is None and created[1].executor._shutdown
+    asyncio.run(run())
