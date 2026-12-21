@@ -117,8 +117,8 @@ def test_invalid_quantities_leave_no_partial_diary(db,bad):
 
 
 def test_legacy_seed_cannot_be_silently_normalized(db):
-    owner=subject(db)
     revision=db.get_connection().execute("SELECT id FROM food_revisions WHERE basis_status='legacy_unverified' LIMIT 1").fetchone()[0]
+    owner=db.get_connection().execute('SELECT f.owner_subject_id FROM foods f JOIN food_revisions r ON r.food_id=f.id WHERE r.id=?',(revision,)).fetchone()[0]
     with pytest.raises(ValueError,match='Unverified legacy food basis'):
         db.book_snapshot(owner,'synthetic',revision,100,'2026-12-21')
     assert db.get_connection().execute('SELECT COUNT(*) FROM diary_entries').fetchone()[0]==0

@@ -1,3 +1,5 @@
+> **P1.3d Reviewkorrekturen / Schema v4:** [docs/P1_3d.md](docs/P1_3d.md). Endgültige Paketabnahme ausstehend; P1.4 gesperrt.
+
 > **P1.3:** Persistenz-/Transaktionsänderungen und Migrationsgrenzen: [Paketbericht](docs/P1_3.md). Keine Produktionsmigration ohne gesonderte Freigabe.
 
 > **P1.2 Sicherheitsänderung:** Legacy-Aufrufe benötigen Actor, expliziten Subject und eine sichere serverseitige Bindung. Standardmäßig sind Bindungen leer: kein Zugriff. Keine Namens-/Admin-Fallbacks. Persönliche Sensoren standardmäßig aus. Details und Grenzen: [P1.2](docs/P1_2.md).

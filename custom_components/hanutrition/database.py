@@ -9,6 +9,7 @@ import logging
 from .storage import atomic, transaction, inspect_version, VERSION
 from .persistence import Repository, install, scaled
 from . import migration
+from .integrity import protections, validate_dates, validate_structure
 from pathlib import Path
 from uuid import uuid4
 
@@ -86,6 +87,9 @@ class NutritionDatabase(Repository):
         os.makedirs(self.db_dir, exist_ok=True)
         self._conn = sqlite3.connect(self.db_path)
         self._conn.row_factory = sqlite3.Row
+        self._conn.execute("PRAGMA recursive_triggers=ON")
+        if self._conn.execute("PRAGMA recursive_triggers").fetchone()[0] != 1:
+            raise RuntimeError("Recursive triggers unavailable")
         self._conn.execute("PRAGMA foreign_keys=ON")
         if self._conn.execute("PRAGMA foreign_keys").fetchone()[0] != 1:
             raise RuntimeError("Foreign keys unavailable")
@@ -101,8 +105,21 @@ class NutritionDatabase(Repository):
                 backup = Path(self.db_path + '.pre-p13-' + str(uuid4()) + '.backup')
                 migration.backup_database(self.db_path, backup)
                 report['backup_file'] = backup.name
-            install(self._conn)
-            migration.migrate(self._conn, report)
+            if version == 3:
+                try:
+                    validate_dates(self._conn)
+                except ValueError:
+                    raise migration.MigrationError({'errors':[{'code':'noncanonical_local_date','category':'functional'}]}) from None
+                if self._conn.execute('PRAGMA foreign_key_check').fetchall():
+                    raise migration.MigrationError({'errors':[{'code':'foreign_key_check','category':'sqlite_integrity'}]})
+                protections(self._conn)
+                report.update(from_version=3,to_version=4,integrity='ok',normalized_history='unchanged')
+                self._conn.execute('INSERT INTO migration_reports(version,report_json) VALUES(4,?)',(json.dumps(report,sort_keys=True),))
+            else:
+                install(self._conn)
+                migration.migrate(self._conn, report)
+            self._conn.execute('INSERT INTO schema_migrations(version) VALUES(4)')
+            validate_structure(self._conn,4)
             self._conn.execute(f"PRAGMA user_version={VERSION}")
 
     def _create_legacy_schema(self):

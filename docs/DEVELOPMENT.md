@@ -50,3 +50,7 @@ Native P1.3-Prüfung: `scripts/check_ha_runtime.py` startet nach sauberem HA-Sto
 einen zweiten Python-Prozess im selben synthetischen tmpfs. Damit werden echte
 HA-Auth-/Entry-/SQLite-Persistenz, Reload, Neustart und persistente Grants geprüft.
 Dieses Skript niemals gegen bestehende Konfiguration ausführen.
+
+P1.3d: Alle sechs Independent-Review-Findings vor Fix reproduziert (8 failed),
+keine neuen xfails. Schutz-/Kompatibilitätsdetails und Testmatrix:
+[P1.3d](P1_3d.md). Geordnetes Upgrade von bekannter v3 auf v4 mit Backup/Restore.

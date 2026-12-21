@@ -6,6 +6,7 @@ import math
 from pathlib import Path
 import sqlite3
 from uuid import uuid4
+from .integrity import canonical_date
 
 LEGACY_COLUMNS = {
  'users': {'id','name','email','goal_calories','goal_protein','goal_carbs','goal_fat','active','created_at'},
@@ -30,6 +31,7 @@ def preflight(c):
         if actual != columns:
             report['errors'].append({'table':table,'code':'unknown_columns'})
     if report['errors']:
+        for error in report['errors']: error.setdefault('category','sqlite_integrity' if error['code']=='integrity_check' else 'functional')
         raise MigrationError(report)
     if c.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
         report['errors'].append({'code':'integrity_check'})
@@ -39,15 +41,22 @@ def preflight(c):
         for row in c.execute(f'SELECT * FROM {table}'):
             for field in NUTRIENTS:
                 value=row[field]
-                if value is not None and (not isinstance(value,(int,float)) or not math.isfinite(value) or value<0):
+                if value is not None and (not isinstance(value,(int,float)) or not math.isfinite(value) or value<0 or value>1000000000):
                     # No names or values in diagnostics; table and field suffice.
                     report['errors'].append({'table':table,'field':field,'code':'invalid_nutrient'})
             value=row['quantity'] if table=='food_entries' else None
             if table=='food_entries' and value is not None and (not isinstance(value,(int,float)) or not math.isfinite(value) or value<=0):
                 report['errors'].append({'table':table,'code':'invalid_quantity'})
+    for table,fields in [('users',('goal_calories','goal_protein','goal_carbs','goal_fat')),('food_entries',('serving_g','quantity')),('food_db',('serving_g',))]:
+        for row in c.execute(f'SELECT * FROM {table}'):
+            for field in fields:
+                value=row[field]
+                maximum=1000000000 if field.startswith('goal_') else 1000000
+                if value is not None and (not isinstance(value,(int,float)) or not math.isfinite(value) or value<0 or value>maximum or (field in ('serving_g','quantity') and value==0)):
+                    report['errors'].append({'table':table,'field':field,'code':'invalid_numeric','category':'functional'})
     for row in c.execute('SELECT meal_date FROM meals'):
         try:
-            date.fromisoformat(row[0])
+            canonical_date(row[0])
         except (ValueError,TypeError):
             report['errors'].append({'table':'meals','code':'invalid_local_date'})
     for sql, code in [
@@ -61,6 +70,7 @@ def preflight(c):
     report['warnings']['all_legacy_owners_uninferred']=True
     report['warnings']['all_legacy_portions_and_zero_values_unverified']=True
     if report['errors']:
+        for error in report['errors']: error.setdefault('category','sqlite_integrity' if error['code']=='integrity_check' else 'functional')
         raise MigrationError(report)
     for field in NUTRIENTS:
         report['source_sums'][field]=c.execute(f'SELECT SUM({field}) FROM (SELECT {field} FROM food_entries ORDER BY id)').fetchone()[0]

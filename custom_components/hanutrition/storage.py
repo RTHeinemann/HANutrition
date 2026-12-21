@@ -6,7 +6,7 @@ import sqlite3
 import shutil
 import tempfile
 
-VERSION = 3
+VERSION = 4
 LEGACY_TABLES = {'users', 'meals', 'food_entries', 'food_db'}
 
 
@@ -30,12 +30,16 @@ def _inspect_readonly(path):
                     'food_nutrients','food_portions','food_shares','diary_meals','diary_entries',
                     'diary_entry_revisions','diary_snapshot_nutrients','goal_revisions','goal_values',
                     'day_status','command_receipts','confirmation_proposals','audit_events','schema_migrations'}
-        if version == 3:
+        if version >= 3:
             required |= {'legacy_evidence','legacy_food_links','migration_reports'}
+        if version == 4: required.add('basis_confirmations')
         if required <= tables:
             with closing(sqlite3.connect(Path(path).resolve().as_uri()+'?mode=ro', uri=True)) as conn:
                 versions={r[0] for r in conn.execute('SELECT version FROM schema_migrations')}
             if versions == set(range(1,version+1)):
+                from .integrity import validate_structure
+                with closing(sqlite3.connect(Path(path).resolve().as_uri()+'?mode=ro', uri=True)) as checked:
+                    validate_structure(checked,version)
                 return 'current'
     raise ValueError('Unknown or missing database version/schema')
 

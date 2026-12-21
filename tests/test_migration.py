@@ -217,7 +217,11 @@ def test_ordered_upgrade_from_v2_preserves_explicit_ha_binding(modules,tmp_path)
     c=legacy(path)
     # Build exactly the prior versioned model without the v3 evidence columns/tables.
     with modules.database.transaction(c):
-        modules.database.install(c)
+        from conftest import ROOT
+        from importlib import import_module
+        contract=(ROOT/'custom_components/hanutrition/schema_history/v3.sql').read_text().replace('CREATE TABLE ','CREATE TABLE IF NOT EXISTS ')
+        import_module('hn_unit.integrity').execute_sql(c,contract)
+        c.executemany('INSERT INTO schema_migrations VALUES(?,CURRENT_TIMESTAMP)',[(1,),(2,)])
         for table,column in [('food_nutrients','legacy_exact'),('diary_entry_revisions','copied_notes'),('food_revisions','basis_status'),('food_revisions','brand'),('food_revisions','barcode'),('food_revisions','normalization_version')]:
             c.execute(f'ALTER TABLE {table} DROP COLUMN {column}')
         for table in ('legacy_evidence','legacy_food_links','migration_reports'):
@@ -234,7 +238,7 @@ def test_ordered_upgrade_from_v2_preserves_explicit_ha_binding(modules,tmp_path)
         assert db.identity('ha-explicit').scopes==frozenset({'diary:read'})
         assert db.get_connection().execute('SELECT id FROM subjects WHERE legacy_user_id=1').fetchone()[0]=='explicit-owner'
         assert db.get_connection().execute("SELECT status FROM subjects WHERE legacy_user_id=2").fetchone()[0]=='legacy_unbound'
-        assert [r[0] for r in db.get_connection().execute('SELECT version FROM schema_migrations ORDER BY version')]==[1,2,3]
+        assert [r[0] for r in db.get_connection().execute('SELECT version FROM schema_migrations ORDER BY version')]==[1,2,3,4]
         assert db.get_connection().execute('SELECT COUNT(*) FROM diary_entries').fetchone()[0]==2
     finally:
         db.close()
@@ -248,7 +252,7 @@ def test_ordered_upgrade_from_v1(modules,tmp_path):
     db=modules.database.NutritionDatabase(str(path),str(tmp_path))
     try:
         db.initialize()
-        assert [r[0] for r in db.get_connection().execute('SELECT version FROM schema_migrations ORDER BY version')]==[1,2,3]
+        assert [r[0] for r in db.get_connection().execute('SELECT version FROM schema_migrations ORDER BY version')]==[1,2,3,4]
         assert db.get_connection().execute('SELECT COUNT(*) FROM diary_entries').fetchone()[0]==2
         assert db.get_connection().execute('SELECT COUNT(*) FROM identities').fetchone()[0]==0
     finally:

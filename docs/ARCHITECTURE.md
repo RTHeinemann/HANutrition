@@ -103,3 +103,10 @@ Aufbewahrungs-/Purge-Fristen und Idempotenzgarantie sind vor P1.3/P1.8 abzustimm
 
 Externe API-Versionen und Limits vor P1.6 erneut verifizieren. MIT für Code
 ersetzt keine Providerlizenzen. Keine öffentliche kombinierte Katalogweitergabe in P1.
+
+## P1.3d verbindliche Persistenz-/Kompatibilitätsgrenze
+Normalisierte Tabellen sind die langfristige fachliche Quelle der Wahrheit;
+Legacy bleibt nur Übergangskompatibilität/Originalevidenz. Neue Statistik- und
+Agentenabfragen ausschließlich normalisiert, inklusive Unsicherheitsstatus.
+Optionalen Legacy-Kaloriensensor spätestens P1.5 konsistent umstellen.
+Schema-v3→v4, Strukturprüfung und Schutzgrenzen: [P1.3d](P1_3d.md).

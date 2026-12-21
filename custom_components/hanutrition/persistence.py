@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 import sqlite3
 
 from .storage import atomic
+from .integrity import canonical_date, protections
 
 
 def uid():
@@ -52,6 +53,7 @@ def install(conn):
             conn.execute(f"CREATE TRIGGER IF NOT EXISTS immutable_{table}_{action} BEFORE {action} ON {table} BEGIN SELECT RAISE(ABORT,'immutable history'); END")
     conn.execute('INSERT OR IGNORE INTO schema_migrations(version) VALUES(1)')
     conn.execute('INSERT OR IGNORE INTO schema_migrations(version) VALUES(2)')
+    protections(conn)
 
 
 class Repository:
@@ -130,15 +132,15 @@ class Repository:
         self._food_revision(food,revision,1,name,nutrients,basis,unit,provider,license,provenance,metadata)
         return food,revision
 
-    def _food_revision(self, food, revision, version, name, nutrients, basis, unit, provider, license, provenance, metadata=None):
+    def _food_revision(self, food, revision, version, name, nutrients, basis, unit, provider, license, provenance, metadata=None, basis_status='known'):
         metadata = metadata or {}
         fields = ('external_id','source_revision','source_url','retrieved_at','brand','barcode','normalization_version')
         if set(metadata) - set(fields):
             raise ValueError('Unknown provenance metadata')
         c = self.get_connection()
-        c.execute('INSERT INTO food_revisions(id,food_id,revision,name,basis_scaled,basis_unit,provider,license,provenance,external_id,source_revision,source_url,retrieved_at,brand,barcode,normalization_version) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        c.execute('INSERT INTO food_revisions(id,food_id,revision,name,basis_scaled,basis_unit,provider,license,provenance,external_id,source_revision,source_url,retrieved_at,brand,barcode,normalization_version,basis_status) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
                   (revision,food,version,name,scaled(basis,positive=True,maximum='1000000'),unit,provider,license,provenance,
-                   *(metadata.get(field,'1' if field=='normalization_version' else None) for field in fields)))
+                   *(metadata.get(field,'1' if field=='normalization_version' else None) for field in fields),basis_status))
         for code, item in nutrients.items():
             value,status,definition,nutrient_unit = item['value'],item['status'],item['definition'],item['unit']
             if (status=='missing') != (value is None):
@@ -153,13 +155,14 @@ class Repository:
         if old is None:
             raise ValueError('Version conflict')
         revision=uid()
-        self._food_revision(food,revision,expected_version+1,name,nutrients,Decimal(old['basis_scaled'])/1000,old['basis_unit'],old['provider'],old['license'],old['provenance'],{field:old[field] for field in ('external_id','source_revision','source_url','retrieved_at','brand','barcode','normalization_version')})
+        self._food_revision(food,revision,expected_version+1,name,nutrients,Decimal(old['basis_scaled'])/1000,old['basis_unit'],old['provider'],old['license'],old['provenance'],{field:old[field] for field in ('external_id','source_revision','source_url','retrieved_at','brand','barcode','normalization_version')},basis_status=old['basis_status'])
+        c.execute('INSERT INTO basis_confirmations SELECT ?,actor_id,evidence,origin_revision FROM basis_confirmations WHERE revision_id=?',(revision,old['id']))
         c.execute('UPDATE foods SET current_revision=current_revision+1 WHERE id=? AND current_revision=?',(food,expected_version))
         return revision
 
     @atomic
     def book_snapshot(self, subject, actor, food_revision, quantity, local_date, *, timezone_name='UTC', occurred_at=None):
-        date.fromisoformat(local_date)
+        canonical_date(local_date)
         ZoneInfo(timezone_name)
         if occurred_at is not None and datetime.fromisoformat(occurred_at).tzinfo is None:
             raise ValueError('Instant must have timezone offset')
@@ -168,7 +171,13 @@ class Repository:
         food=c.execute('SELECT * FROM food_revisions WHERE id=?',(food_revision,)).fetchone()
         if food is None:
             raise ValueError('Food revision not found')
-        if food['basis_status'] != 'known':
+        header=c.execute('SELECT * FROM foods WHERE id=?',(food['food_id'],)).fetchone()
+        shared=c.execute('SELECT 1 FROM food_shares WHERE food_id=? AND subject_id=?',(food['food_id'],subject)).fetchone()
+        if header['deleted_at'] is not None or not (header['owner_subject_id']==subject or header['visibility']=='public_import' or (header['visibility']=='shared' and shared)):
+            raise ValueError('Food unavailable for subject')
+        legacy=c.execute("SELECT 1 FROM food_revisions WHERE food_id=? AND basis_status='legacy_unverified'",(food['food_id'],)).fetchone()
+        confirmed=c.execute('SELECT 1 FROM basis_confirmations WHERE revision_id=?',(food_revision,)).fetchone()
+        if food['basis_status'] != 'known' or (legacy and not confirmed):
             raise ValueError('Unverified legacy food basis')
         meal,entry,revision=uid(),uid(),uid()
         c.execute("INSERT INTO diary_meals(id,subject_id,local_date,meal_type) VALUES(?,?,?,'snack')",(meal,subject,local_date))
@@ -183,9 +192,9 @@ class Repository:
 
     @atomic
     def add_goal(self, subject, start, end, values, actor):
-        date.fromisoformat(start)
+        canonical_date(start)
         if end:
-            date.fromisoformat(end)
+            canonical_date(end)
         identifier=uid()
         c=self.get_connection()
         c.execute('INSERT INTO goal_revisions VALUES(?,?,?,?,?,?)',(identifier,subject,start,end,actor,'explicit internal configuration'))
@@ -194,3 +203,22 @@ class Repository:
                 None if item.get('minimum') is None else scaled(item['minimum']),
                 None if item.get('maximum') is None else scaled(item['maximum'])))
         return identifier
+
+
+    @atomic
+    def confirm_food_basis(self, food, expected_version, basis, unit, actor, evidence):
+        """Trusted internal human confirmation, never a payload boolean/public API."""
+        c=self.get_connection()
+        header=c.execute('SELECT * FROM foods WHERE id=? AND current_revision=?',(food,expected_version)).fetchone()
+        identity=self.identity(actor)
+        if header is None or identity is None or not identity.enabled or identity.kind!='human' or identity.subject!=header['owner_subject_id'] or 'foods:write' not in identity.scopes or not isinstance(evidence,str) or not evidence.strip():
+            raise ValueError('Human owner confirmation required')
+        old=c.execute('SELECT * FROM food_revisions WHERE food_id=? AND revision=?',(food,expected_version)).fetchone()
+        row=dict(old);row.update(id=uid(),revision=expected_version+1,basis_scaled=scaled(basis,positive=True,maximum='1000000'),basis_unit=unit,basis_status='known',created_at=datetime.now(timezone.utc).isoformat())
+        c.execute('INSERT INTO food_revisions('+','.join(row)+') VALUES('+','.join('?' for _ in row)+')',tuple(row.values()))
+        columns=[r[1] for r in c.execute('PRAGMA table_info(food_nutrients)')]
+        c.execute('INSERT INTO food_nutrients('+','.join(columns)+') SELECT '+','.join('?' if col=='food_revision_id' else col for col in columns)+' FROM food_nutrients WHERE food_revision_id=?',(row['id'],old['id']))
+        c.execute('INSERT INTO basis_confirmations VALUES(?,?,?,?)',(row['id'],actor,evidence,row['id']))
+        c.execute('UPDATE foods SET current_revision=? WHERE id=?',(expected_version+1,food))
+        c.execute("INSERT INTO audit_events(actor_id,subject_id,operation,object_id,result) VALUES(?,?,'food:basis_confirm',?,'ok')",(actor,identity.subject,row['id']))
+        return row['id']
