@@ -18,3 +18,7 @@ Thumbs.db
 *.sqlite
 *.sqlite3
 *.log
+
+.venv/
+.pytest_cache/
+test-results.xml

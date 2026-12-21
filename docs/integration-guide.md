@@ -1,3 +1,5 @@
+> Historischer Prototypstand. Für P1 gelten [ADRs](adr/README.md), Architekturvertrag und P1-Roadmap; hier genannte Funktionen sind nicht vollständig implementiert.
+
 # HANutrition - Nutrition Tracking Integration
 
 Ein vollständiges Home Assistant Custom Component für Ernährungs-Tracking mit SQLite-Datenbank.

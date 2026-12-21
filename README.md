@@ -90,3 +90,17 @@ MIT
 ## Author
 
 Lucas Mueller
+
+## P1-Entwicklung
+
+P1.1 dokumentiert die freigegebene Zielarchitektur und ergänzt isolierte Tests.
+Bekannte Prototypfehler bleiben bis zu ihren freigegebenen Paketen bestehen.
+Keine sichere Multi-user-/Agentenfreigabe des aktuellen Laufzeitcodes.
+
+- [ADRs](docs/adr/README.md)
+- [Architektur und Datenvertrag](docs/ARCHITECTURE.md)
+- [API-Zielvertrag](docs/API_CONTRACT.md)
+- [Tests und DEV-Eignung](docs/DEVELOPMENT.md)
+- [Roadmap einschließlich Zwischenabnahme nach P1.5](docs/P1_ROADMAP.md)
+
+MIT gilt für Software; importierte Providerdaten unterliegen ihren eigenen Lizenzen.

@@ -1,3 +1,5 @@
+> Historischer Prototypstand. Für P1 gelten [ADRs](docs/adr/README.md), Architekturvertrag und P1-Roadmap; hier genannte Funktionen sind nicht vollständig implementiert.
+
 # HANutrition — Projektplan
 
 ## Konzept
