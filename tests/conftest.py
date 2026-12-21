@@ -10,10 +10,14 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 
+class NetworkForbidden(RuntimeError):
+    """Infrastructure violation, never an expected domain assertion."""
+
+
 @pytest.fixture(autouse=True)
 def no_network(monkeypatch):
     def deny(*args, **kwargs):
-        raise AssertionError("Network forbidden in unit tests")
+        raise NetworkForbidden("Network forbidden in unit tests")
     monkeypatch.setattr(socket.socket, "connect", deny)
     monkeypatch.setattr(socket, "create_connection", deny)
 

@@ -35,28 +35,8 @@ Identitäten: Alice, Bob (Admin ohne fachlichen Fremdzugriff) und Agent mit
 alleiniger diary:read-Freigabe auf Alice. Fixtures implementieren keine Rechte;
 negative Autorisierungstests folgen mit tatsächlichem Autorisierungskern in P1.2.
 
-## Lesend verifizierte Infrastruktur – 21.12.2026
-Host: lucas-pc. `docker ps`, ausgewählte docker-inspect-Felder und
-`docker exec hagym-dev-ha python -c ...` (ausschließlich Versionsausgabe).
-- HA-Container hagym-dev-ha: homeassistant/home-assistant:2026.12.1.
-- Importierte Laufzeitversion: 2026.12.1; Python 3.14.10.
-- Host-Port 192.168.178.21:9123 → 8123.
-- Config-Mount /home/lucas/projects/HAGym/runtime/ha-config → /config (rw).
-- Integrationsmount /home/lucas/projects/HAGym/repo/custom_components/ha_fitness
-  → /config/custom_components/ha_fitness (rw); Dashboards read-only.
-- hagym-dev-hamcp: ghcr.io/homeassistant-ai/ha-mcp:latest;
-  127.0.0.1:19583 → 8086, eigenes Compose-Netz.
-- Compose: /home/lucas/projects/HAGym/docker/docker-compose.yml.
-- HAGym-Checkout bei Prüfung sauber auf main. Keine Datei dort verändert.
-- Keine Secrets gelesen/übernommen, keine HA-API-Schreibaufrufe, keine Neustarts.
-
-Bewertung: HA 2026.12.1 ist primäre Kompatibilitätsbasis. Die gemeinsam genutzte
-DEV-Instanz ist kein isolierter HANutrition-Testplatz: beschreibbare HAGym-/Config-
-Mounts, vorhandene Daten und Netzwerkzugriff. Deshalb P1.1 keine Installation.
-Später separat freigegebene isolierte Testinstanz mit gleicher HA-Version und
-synthetischen Konten; keine HAGym-Dateien oder vorhandene DEV-Daten überschreiben.
-HA-Mindestversion im bisherigen hacs.json ist nicht neu validiert; P1.1 ändert
-weder Manifestversion noch das bisherige Supportversprechen.
+## Isolierte Kompatibilitätsbasis
+Home Assistant 2026.12.1 / Python 3.14. Keine vorhandene DEV-Instanz als Testziel verwenden. Ausschließlich synthetische Daten in separater temporärer Umgebung. Lokale Infrastrukturdetails gehören nicht in öffentliche Projektdokumentation.
 
 ## Noch offen
 HA-native Tests gegen 2026.12.1, tatsächliche MCP-Actor-/Rückgabedatenweitergabe,
