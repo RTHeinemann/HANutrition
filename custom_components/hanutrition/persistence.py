@@ -36,6 +36,16 @@ def install(conn):
         if sqlite3.complete_statement(buffer):
             conn.execute(buffer)
             buffer = ''
+    for table, field, definition in (
+        ('food_nutrients','legacy_exact','TEXT'),
+        ('diary_entry_revisions','copied_notes','TEXT'),
+        ('food_revisions','brand','TEXT'),
+        ('food_revisions','barcode','TEXT'),
+        ('food_revisions','normalization_version',"TEXT NOT NULL DEFAULT '1'"),
+        ('food_revisions','basis_status',"TEXT NOT NULL DEFAULT 'known' CHECK(basis_status IN ('known','legacy_unverified'))"),
+    ):
+        if field not in {row[1] for row in conn.execute(f'PRAGMA table_info({table})')}:
+            conn.execute(f'ALTER TABLE {table} ADD COLUMN {field} {definition}')
     for table in ('food_revisions','food_nutrients','food_portions','diary_entry_revisions',
                   'diary_snapshot_nutrients','goal_revisions','goal_values','audit_events'):
         for action in ('UPDATE','DELETE'):
@@ -74,6 +84,7 @@ class Repository:
         c.execute('INSERT INTO identities VALUES(?,?,?,?) ON CONFLICT(actor_id) DO UPDATE SET enabled=excluded.enabled',(actor,kind,subject,int(enabled)))
         c.execute('DELETE FROM identity_scopes WHERE actor_id=?',(actor,))
         c.executemany('INSERT INTO identity_scopes VALUES(?,?)',[(actor,s) for s in scopes])
+        c.execute("INSERT INTO audit_events(subject_id,operation,object_id,result) VALUES(?,'identity:configure',?,'ok')",(subject,actor))
 
     def identity(self, actor):
         from .authorization import Identity
@@ -98,34 +109,41 @@ class Repository:
         identifier = uid()
         self.get_connection().execute('INSERT INTO access_grants VALUES(?,?,?,?,?,NULL)',
             (identifier,actor,subject,scope,expires_at.astimezone(timezone.utc).isoformat()))
+        self.get_connection().execute("INSERT INTO audit_events(subject_id,operation,object_id,result) VALUES(?,'grant:create',?,'ok')",(subject,identifier))
         return identifier
 
     @atomic
     def revoke(self, grant):
         self.get_connection().execute('UPDATE access_grants SET revoked_at=? WHERE id=?',(datetime.now(timezone.utc).isoformat(),grant))
+        self.get_connection().execute("INSERT INTO audit_events(subject_id,operation,object_id,result) SELECT subject_id,'grant:revoke',id,'ok' FROM access_grants WHERE id=?",(grant,))
 
     def allows(self, actor, subject, scope, now):
         return bool(self.get_connection().execute("SELECT 1 FROM access_grants g JOIN subjects s ON s.id=g.subject_id WHERE g.actor_id=? AND g.subject_id=? AND g.scope=? AND g.revoked_at IS NULL AND g.expires_at>? AND s.status='bound' LIMIT 1",(actor,subject,scope,now.astimezone(timezone.utc).isoformat())).fetchone())
 
     @atomic
-    def create_food(self, owner, name, nutrients, *, visibility='private', provider=None, license=None, provenance='manual', basis=100, unit='g'):
+    def create_food(self, owner, name, nutrients, *, visibility='private', provider=None, license=None, provenance='manual', basis=100, unit='g', metadata=None):
         if visibility == 'public_import' and (not provider or not license or not provenance):
             raise ValueError('Public import requires provenance and license')
         food, revision = uid(), uid()
         c = self.get_connection()
         c.execute('INSERT INTO foods(id,owner_subject_id,visibility) VALUES(?,?,?)',(food,owner,visibility))
-        self._food_revision(food,revision,1,name,nutrients,basis,unit,provider,license,provenance)
+        self._food_revision(food,revision,1,name,nutrients,basis,unit,provider,license,provenance,metadata)
         return food,revision
 
-    def _food_revision(self, food, revision, version, name, nutrients, basis, unit, provider, license, provenance):
+    def _food_revision(self, food, revision, version, name, nutrients, basis, unit, provider, license, provenance, metadata=None):
+        metadata = metadata or {}
+        fields = ('external_id','source_revision','source_url','retrieved_at','brand','barcode','normalization_version')
+        if set(metadata) - set(fields):
+            raise ValueError('Unknown provenance metadata')
         c = self.get_connection()
-        c.execute('INSERT INTO food_revisions(id,food_id,revision,name,basis_scaled,basis_unit,provider,license,provenance) VALUES(?,?,?,?,?,?,?,?,?)',
-                  (revision,food,version,name,scaled(basis,positive=True,maximum='1000000'),unit,provider,license,provenance))
+        c.execute('INSERT INTO food_revisions(id,food_id,revision,name,basis_scaled,basis_unit,provider,license,provenance,external_id,source_revision,source_url,retrieved_at,brand,barcode,normalization_version) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                  (revision,food,version,name,scaled(basis,positive=True,maximum='1000000'),unit,provider,license,provenance,
+                   *(metadata.get(field,'1' if field=='normalization_version' else None) for field in fields)))
         for code, item in nutrients.items():
             value,status,definition,nutrient_unit = item['value'],item['status'],item['definition'],item['unit']
             if (status=='missing') != (value is None):
                 raise ValueError('Missing is distinct from numeric zero')
-            c.execute('INSERT INTO food_nutrients VALUES(?,?,?,?,?,?,?)',(revision,code,nutrient_unit,definition,
+            c.execute('INSERT INTO food_nutrients(food_revision_id,code,unit,definition,value_scaled,status,method) VALUES(?,?,?,?,?,?,?)',(revision,code,nutrient_unit,definition,
                 None if value is None else scaled(value),status,item.get('method')))
 
     @atomic
@@ -135,7 +153,7 @@ class Repository:
         if old is None:
             raise ValueError('Version conflict')
         revision=uid()
-        self._food_revision(food,revision,expected_version+1,name,nutrients,Decimal(old['basis_scaled'])/1000,old['basis_unit'],old['provider'],old['license'],old['provenance'])
+        self._food_revision(food,revision,expected_version+1,name,nutrients,Decimal(old['basis_scaled'])/1000,old['basis_unit'],old['provider'],old['license'],old['provenance'],{field:old[field] for field in ('external_id','source_revision','source_url','retrieved_at','brand','barcode','normalization_version')})
         c.execute('UPDATE foods SET current_revision=current_revision+1 WHERE id=? AND current_revision=?',(food,expected_version))
         return revision
 
@@ -150,6 +168,8 @@ class Repository:
         food=c.execute('SELECT * FROM food_revisions WHERE id=?',(food_revision,)).fetchone()
         if food is None:
             raise ValueError('Food revision not found')
+        if food['basis_status'] != 'known':
+            raise ValueError('Unverified legacy food basis')
         meal,entry,revision=uid(),uid(),uid()
         c.execute("INSERT INTO diary_meals(id,subject_id,local_date,meal_type) VALUES(?,?,?,'snack')",(meal,subject,local_date))
         c.execute('INSERT INTO diary_entries(id,subject_id,meal_id) VALUES(?,?,?)',(entry,subject,meal))

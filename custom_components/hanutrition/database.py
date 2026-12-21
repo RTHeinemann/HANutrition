@@ -7,8 +7,10 @@ from typing import Dict, List, Optional, Tuple, Any
 import json
 import logging
 from .storage import atomic, transaction, inspect_version, VERSION
-from contextlib import closing
 from .persistence import Repository, install, scaled
+from . import migration
+from pathlib import Path
+from uuid import uuid4
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -88,12 +90,19 @@ class NutritionDatabase(Repository):
         if self._conn.execute("PRAGMA foreign_keys").fetchone()[0] != 1:
             raise RuntimeError("Foreign keys unavailable")
         self._conn.execute("PRAGMA busy_timeout=5000")
-        if admission == 'legacy':
-            with closing(sqlite3.connect(self.db_path + '.pre-v1.backup')) as backup:
-                self._conn.backup(backup)
+        version = self._conn.execute("PRAGMA user_version").fetchone()[0]
+        if version == VERSION:
+            return
         with transaction(self._conn):
-            self._create_legacy_schema()
+            if admission == 'fresh':
+                self._create_legacy_schema()
+            report = migration.preflight(self._conn)
+            if admission != 'fresh' and self.db_path != ':memory:':
+                backup = Path(self.db_path + '.pre-p13-' + str(uuid4()) + '.backup')
+                migration.backup_database(self.db_path, backup)
+                report['backup_file'] = backup.name
             install(self._conn)
+            migration.migrate(self._conn, report)
             self._conn.execute(f"PRAGMA user_version={VERSION}")
 
     def _create_legacy_schema(self):
@@ -222,6 +231,10 @@ class NutritionDatabase(Repository):
                  calories: float, protein: float, carbs: float, fat: float,
                  serving_g: float = 100, quantity: float = 1) -> int:
         """Log a meal entry."""
+        for value in (calories, protein, carbs, fat):
+            scaled(value)
+        scaled(quantity, positive=True, maximum='1000000')
+        scaled(serving_g, positive=True, maximum='1000000')
         conn = self.get_connection()
         cursor = conn.cursor()
         
@@ -247,7 +260,9 @@ class NutritionDatabase(Repository):
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """, (meal_id, food_name, calories, protein, carbs, fat, serving_g, quantity))
         
-        return cursor.lastrowid
+        entry_id = cursor.lastrowid
+        migration.snapshot_legacy(conn, entry_id, getattr(self, 'actor_id', None))
+        return entry_id
     
     @atomic
     def add_food_to_db(self, name, calories, protein, carbs, fat, serving_g=100):

@@ -21,13 +21,14 @@ CREATE TABLE IF NOT EXISTS food_shares(food_id TEXT REFERENCES foods(id), subjec
 CREATE TABLE IF NOT EXISTS food_revisions(
  id TEXT PRIMARY KEY, food_id TEXT NOT NULL REFERENCES foods(id), revision INTEGER NOT NULL CHECK(revision>0),
  name TEXT NOT NULL, basis_scaled INTEGER NOT NULL CHECK(typeof(basis_scaled)='integer' AND basis_scaled>0 AND basis_scaled<=1000000000),
- basis_unit TEXT NOT NULL CHECK(basis_unit IN ('g','ml')), provider TEXT, external_id TEXT,
+ basis_unit TEXT NOT NULL CHECK(basis_unit IN ('g','ml')), basis_status TEXT NOT NULL DEFAULT 'known' CHECK(basis_status IN ('known','legacy_unverified')), provider TEXT, external_id TEXT,
  source_revision TEXT, source_url TEXT, license TEXT, provenance TEXT NOT NULL,
+ brand TEXT, barcode TEXT, normalization_version TEXT NOT NULL DEFAULT '1',
  retrieved_at TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(food_id,revision));
 CREATE TABLE IF NOT EXISTS food_nutrients(
  food_revision_id TEXT REFERENCES food_revisions(id), code TEXT NOT NULL, unit TEXT NOT NULL, definition TEXT NOT NULL,
  value_scaled INTEGER CHECK(value_scaled IS NULL OR (typeof(value_scaled)='integer' AND value_scaled>=0 AND value_scaled<=1000000000000)),
- status TEXT NOT NULL CHECK(status IN ('known','missing','estimated','legacy_unverified')), method TEXT,
+ status TEXT NOT NULL CHECK(status IN ('known','missing','estimated','legacy_unverified')), method TEXT, legacy_exact TEXT,
  CHECK((status='missing' AND value_scaled IS NULL) OR status!='missing'),
  CHECK(status NOT IN ('known','estimated') OR value_scaled IS NOT NULL),
  CHECK(status!='estimated' OR method IS NOT NULL), PRIMARY KEY(food_revision_id,code));
@@ -51,7 +52,7 @@ CREATE TABLE IF NOT EXISTS diary_entry_revisions(
  quantity_scaled INTEGER CHECK(quantity_scaled IS NULL OR (typeof(quantity_scaled)='integer' AND quantity_scaled>0 AND quantity_scaled<=1000000000)),
  quantity_legacy TEXT, basis_scaled INTEGER, unit TEXT NOT NULL,
  occurred_at TEXT, local_date TEXT NOT NULL, timezone TEXT, time_precision TEXT NOT NULL CHECK(time_precision IN ('date_only','instant')),
- actor_id TEXT, reason TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ actor_id TEXT, reason TEXT NOT NULL, copied_notes TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
  CHECK((time_precision='date_only' AND occurred_at IS NULL) OR (time_precision='instant' AND occurred_at IS NOT NULL AND timezone IS NOT NULL)),
  UNIQUE(entry_id,revision));
 CREATE TABLE IF NOT EXISTS diary_snapshot_nutrients(
@@ -94,3 +95,9 @@ CREATE TABLE IF NOT EXISTS confirmation_proposals(
 CREATE TABLE IF NOT EXISTS audit_events(
  id INTEGER PRIMARY KEY, actor_id TEXT, subject_id TEXT REFERENCES subjects(id), operation TEXT NOT NULL,
  object_id TEXT, revision INTEGER, request_id TEXT, result TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+
+CREATE TABLE IF NOT EXISTS legacy_evidence(
+ id INTEGER PRIMARY KEY, source_table TEXT NOT NULL, source_key TEXT NOT NULL,
+ field TEXT NOT NULL, original_value TEXT, issue TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS legacy_food_links(legacy_name TEXT PRIMARY KEY, food_id TEXT NOT NULL UNIQUE REFERENCES foods(id));
+CREATE TABLE IF NOT EXISTS migration_reports(version INTEGER PRIMARY KEY, report_json TEXT NOT NULL);

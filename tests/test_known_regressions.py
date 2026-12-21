@@ -31,7 +31,8 @@ def test_booking_while_unloaded_denied(modules, hass, db, identities):
 @defect("REG-03 custom food absent from quick lookup; P1.4/P1.5")
 def test_custom_food_can_be_booked(modules, hass, db):
     db.add_food_to_db("Unique custom", 123, 1, 2, 3)
-    with pytest.raises(Exception, match="food_not_found"):
+    from homeassistant.exceptions import HomeAssistantError
+    with pytest.raises(HomeAssistantError, match="^HANutrition: food_not_found$"):
         modules.services._book_quick(db, 1, {"food_name": "Unique custom", "quantity": 1})
     assert db.get_daily_totals()["calories"] == 123
 
@@ -43,7 +44,8 @@ def test_exact_quick_lookup_never_books_other_substring_match(modules, hass, db)
 
 def test_partial_quick_lookup_does_not_book(modules, db):
     # 'e' is contained in multiple seed keys; it is not an explicit selection.
-    with pytest.raises(Exception, match="food_not_found"):
+    from homeassistant.exceptions import HomeAssistantError
+    with pytest.raises(HomeAssistantError, match="^HANutrition: food_not_found$"):
         modules.services._book_quick(db, 1, {"food_name": "e", "quantity": 1})
     assert db.get_daily_meal_count() == 0
     assert db.get_connection().execute("SELECT COUNT(*) FROM food_entries").fetchone()[0] == 0

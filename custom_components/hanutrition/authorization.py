@@ -1,7 +1,7 @@
 """Server-owned authorization boundary. No payload identity or admin bypass."""
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Protocol
+from typing import Protocol, Awaitable
 import inspect
 
 
@@ -43,12 +43,12 @@ class Grant:
 
 
 class IdentityStore(Protocol):
-    def get(self, actor: str) -> Identity | None: ...
-    def legacy_row(self, subject: str) -> int | None: ...
+    def get(self, actor: str) -> Identity | None | Awaitable[Identity | None]: ...
+    def legacy_row(self, subject: str) -> int | None | Awaitable[int | None]: ...
 
 
 class GrantStore(Protocol):
-    def allows(self, actor: str, subject: str, scope: str, now: datetime) -> bool: ...
+    def allows(self, actor: str, subject: str, scope: str, now: datetime) -> bool | Awaitable[bool]: ...
 
 
 class MemoryIdentities:

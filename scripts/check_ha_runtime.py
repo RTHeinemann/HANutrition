@@ -48,7 +48,7 @@ async def main(restart=False):
         new_alice=await hass.auth.async_create_user('Synthetic same name',group_ids=['system-users'])
         for actor in [alice.id,bob.id,jarvis.id,None]:
             await denied(actor,'unbound-target')
-        owner=await runtime.worker(runtime.db.create_subject,1)
+        owner=await runtime.worker(lambda:runtime.db.get_connection().execute('SELECT id FROM subjects WHERE legacy_user_id=1').fetchone()[0])
         bob_owner=await runtime.worker(runtime.db.create_subject)
         scopes={'diary:read','diary:write'}
         for actor,kind,subject in [(alice.id,'human',owner),(bob.id,'human',bob_owner),(jarvis.id,'technical',None)]:

@@ -24,3 +24,11 @@ Thumbs.db
 test-results.xml
 
 .ha-p12-test/
+
+# Private SQLite artifacts and offline safety copies
+*.backup
+*.db-wal
+*.db-shm
+*.db-journal
+.hanutrition-recovery-*/
+*.backup-*

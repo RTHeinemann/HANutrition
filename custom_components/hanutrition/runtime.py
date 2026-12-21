@@ -30,6 +30,8 @@ class Runtime:
                 result = await asyncio.shield(future)
                 break
             except asyncio.CancelledError:
+                if future.done():
+                    raise  # Worker itself aborted, or already drained: never spin on a cancelled Future.
                 cancelled = True
             except Exception:
                 if cancelled:
@@ -76,7 +78,11 @@ class Runtime:
                 from .authorization import AccessDenied
                 if self.db.get_user_by_id(row) is None:
                     raise AccessDenied()
-                return fn(self.db, row)
+                self.db.actor_id = getattr(getattr(call, 'context', None), 'user_id', None)
+                try:
+                    return fn(self.db, row)
+                finally:
+                    self.db.actor_id = None
             try:
                 return await self.worker(work)
             except HomeAssistantError:

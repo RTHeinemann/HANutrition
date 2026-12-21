@@ -42,9 +42,10 @@ def test_fresh_schema_owner_integrity_and_immutable_snapshots(db):
 @pytest.mark.parametrize('bad',[float('nan'),float('inf'),-1,True,'NaN','Infinity',1000000001])
 def test_invalid_numeric_values_rejected_atomically(db,bad):
     owner=subject(db)
+    before=db.get_connection().execute('SELECT COUNT(*) FROM foods').fetchone()[0]
     with pytest.raises(ValueError):
         db.create_food(owner,'Synthetic',{'protein':nutrient(bad)})
-    assert db.get_connection().execute('SELECT COUNT(*) FROM foods').fetchone()[0] == 0
+    assert db.get_connection().execute('SELECT COUNT(*) FROM foods').fetchone()[0] == before
     assert not db.get_connection().in_transaction
 
 
@@ -102,3 +103,56 @@ def test_persistent_identity_grants_reload_and_new_ha_id(modules,tmp_path):
         finally:
             await r.close()
     asyncio.run(run())
+
+
+@pytest.mark.parametrize('bad',[0,-1,float('nan'),float('inf'),'NaN',0.0000001,1000001])
+def test_invalid_quantities_leave_no_partial_diary(db,bad):
+    owner=subject(db)
+    food,revision=db.create_food(owner,'Synthetic',{'protein':nutrient(10)})
+    with pytest.raises(ValueError):
+        db.book_snapshot(owner,'synthetic',revision,bad,'2026-12-21')
+    assert db.get_connection().execute('SELECT COUNT(*) FROM diary_entries').fetchone()[0]==0
+    assert db.get_connection().execute('SELECT COUNT(*) FROM diary_meals').fetchone()[0]==0
+    assert not db.get_connection().in_transaction
+
+
+def test_legacy_seed_cannot_be_silently_normalized(db):
+    owner=subject(db)
+    revision=db.get_connection().execute("SELECT id FROM food_revisions WHERE basis_status='legacy_unverified' LIMIT 1").fetchone()[0]
+    with pytest.raises(ValueError,match='Unverified legacy food basis'):
+        db.book_snapshot(owner,'synthetic',revision,100,'2026-12-21')
+    assert db.get_connection().execute('SELECT COUNT(*) FROM diary_entries').fetchone()[0]==0
+
+
+def test_concurrent_expected_version_allows_only_one_revision(modules,tmp_path):
+    async def run():
+        r=modules.runtime.Runtime(str(tmp_path/'db'),str(tmp_path))
+        await r.open()
+        try:
+            owner=await r.worker(r.db.create_subject)
+            food,revision=await r.worker(r.db.create_food,owner,'Synthetic',{'protein':nutrient(10)})
+            results=await asyncio.gather(
+                r.worker(r.db.revise_food,food,1,'Revision A',{'protein':nutrient(20)}),
+                r.worker(r.db.revise_food,food,1,'Revision B',{'protein':nutrient(30)}),return_exceptions=True)
+            assert sum(isinstance(result,str) for result in results)==1
+            errors=[result for result in results if isinstance(result,Exception)]
+            assert len(errors)==1 and isinstance(errors[0],ValueError) and str(errors[0])=='Version conflict'
+            assert await r.worker(lambda:r.db.get_connection().execute('SELECT current_revision FROM foods WHERE id=?',(food,)).fetchone()[0])==2
+            assert await r.worker(lambda:r.db.get_connection().execute('SELECT COUNT(*) FROM food_revisions WHERE food_id=?',(food,)).fetchone()[0])==2
+        finally:
+            await r.close()
+    asyncio.run(run())
+
+
+def test_provenance_fields_survive_revisions_without_altering_old_source(db):
+    owner=subject(db)
+    metadata=dict(external_id='synthetic-id',source_revision='source-1',source_url='https://example.invalid/synthetic',
+                  retrieved_at='2026-12-21T00:00:00+00:00',brand='Synthetic',barcode='synthetic-not-real',normalization_version='1')
+    food,old=db.create_food(owner,'Synthetic',{'protein':nutrient(10)},provider='synthetic-local-fixture',license='test-only',provenance='synthetic fixture',metadata=metadata)
+    new=db.revise_food(food,1,'Renamed synthetic',{'protein':nutrient(11)})
+    c=db.get_connection()
+    for identifier in (old,new):
+        row=c.execute('SELECT * FROM food_revisions WHERE id=?',(identifier,)).fetchone()
+        assert {field:row[field] for field in metadata}==metadata
+        assert (row['provider'],row['license'],row['provenance'])==('synthetic-local-fixture','test-only','synthetic fixture')
+    assert c.execute('SELECT name FROM food_revisions WHERE id=?',(old,)).fetchone()[0]=='Synthetic'

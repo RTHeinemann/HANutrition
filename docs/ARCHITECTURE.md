@@ -1,7 +1,7 @@
 # P1 Architekturvertrag
 
 Verbindliche Entscheidungen: [ADRs](adr/README.md), Freigabe Lucas 21.12.2026.
-P1.1 implementiert diese Architektur noch nicht. Bestehende Laufzeitdateien bleiben unverändert.
+Historischer P1.1-Zielvertrag. P1.3 implementiert das Persistenzmodell; tatsächliches Schema, Abweichungen und ER-Diagramm: [P1.3](P1_3.md).
 
 ## Verantwortungsgrenzen
 - HA-Adapter: Authentifizierungskontext, Schema-Prüfung, Übersetzung von Fehlern.

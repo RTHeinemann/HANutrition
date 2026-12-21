@@ -95,3 +95,23 @@ def test_future_version_rejected_before_any_write(modules, tmp_path, version):
         db.initialize()
     assert path.read_bytes() == before
     assert sorted(p.name for p in tmp_path.iterdir()) == ['future.db']
+
+
+def test_worker_itself_cancelled_rolls_back_without_hanging(modules,tmp_path):
+    import asyncio
+    async def run():
+        r=modules.runtime.Runtime(str(tmp_path/'db'),str(tmp_path))
+        await r.open()
+        def aborted():
+            c=r.db.get_connection()
+            with modules.database.transaction(c):
+                c.execute("INSERT INTO meals(user_id,meal_type,meal_date) VALUES(1,'snack','2026-12-21')")
+                raise asyncio.CancelledError()
+        try:
+            with pytest.raises(asyncio.CancelledError):
+                await asyncio.wait_for(r.worker(aborted),timeout=2)
+            assert await r.worker(lambda:r.db.get_connection().in_transaction) is False
+            assert await r.worker(lambda:r.db.get_connection().execute('SELECT COUNT(*) FROM meals').fetchone()[0])==0
+        finally:
+            await r.close()
+    asyncio.run(run())

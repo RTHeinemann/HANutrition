@@ -230,6 +230,12 @@ def test_concurrent_distinct_owners_and_denied_requests_never_mix(modules, tmp_p
                     "GROUP BY m.user_id ORDER BY m.user_id")]
             # Direct owner-filtered SQLite evidence, never get_active_user_id/totals.
             assert await runtime.worker(per_owner) == [(1, 17, 119, 34), (2, 13, 143, 39)]
+            def snapshot_actors():
+                return [tuple(row) for row in runtime.db.get_connection().execute(
+                    "SELECT s.legacy_user_id,r.actor_id,COUNT(*) FROM diary_entry_revisions r "
+                    "JOIN diary_entries e ON e.id=r.entry_id JOIN subjects s ON s.id=e.subject_id "
+                    "GROUP BY s.legacy_user_id,r.actor_id ORDER BY s.legacy_user_id")]
+            assert await runtime.worker(snapshot_actors) == [(1, 'alice', 17), (2, 'bob', 13)]
             hass.services.async_call.assert_not_awaited()
         finally:
             await runtime.close()
@@ -311,4 +317,25 @@ def test_setup_database_initialize_failure_closes_resources_and_allows_retry(mod
         finally:
             await integration.async_unload_entry(hass, NS())
         assert created[1].db._conn is None and created[1].executor._shutdown
+    asyncio.run(run())
+
+
+def test_loaded_unknown_quick_food_is_explicit_error_and_never_success(modules,tmp_path):
+    from homeassistant.exceptions import HomeAssistantError
+    async def run():
+        a, ids, grants, users, hass, auth=environment(modules)
+        r=modules.runtime.Runtime(str(tmp_path/'db'),str(tmp_path))
+        await r.open()
+        r.authorizer=auth
+        hass.data={'hanutrition':{'runtime':r}}
+        hass.services=NS(async_call=AsyncMock())
+        try:
+            call=NS(data={'subject':'alice','food_name':'synthetic unknown food'},context=NS(user_id='alice'))
+            with pytest.raises(HomeAssistantError,match='^HANutrition: food_not_found$'):
+                await modules.services._handle_log_quick(hass,call)
+            assert await r.worker(lambda:r.db.get_connection().execute('SELECT COUNT(*) FROM meals').fetchone()[0])==0
+            assert await r.worker(lambda:r.db.get_connection().execute('SELECT COUNT(*) FROM diary_entries').fetchone()[0])==0
+            hass.services.async_call.assert_not_awaited()
+        finally:
+            await r.close()
     asyncio.run(run())
