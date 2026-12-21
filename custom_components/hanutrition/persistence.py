@@ -143,20 +143,27 @@ class Repository:
                    *(metadata.get(field,'1' if field=='normalization_version' else None) for field in fields),basis_status))
         for code, item in nutrients.items():
             value,status,definition,nutrient_unit = item['value'],item['status'],item['definition'],item['unit']
-            if (status=='missing') != (value is None):
+            if (status=='missing' and value is not None) or (status in {'known','estimated'} and value is None):
                 raise ValueError('Missing is distinct from numeric zero')
-            c.execute('INSERT INTO food_nutrients(food_revision_id,code,unit,definition,value_scaled,status,method) VALUES(?,?,?,?,?,?,?)',(revision,code,nutrient_unit,definition,
-                None if value is None else scaled(value),status,item.get('method')))
+            c.execute('INSERT INTO food_nutrients(food_revision_id,code,unit,definition,value_scaled,status,method,legacy_exact) VALUES(?,?,?,?,?,?,?,?)',(revision,code,nutrient_unit,definition,
+                None if value is None else scaled(value),status,item.get('method'),item.get('legacy_exact')))
 
     @atomic
-    def revise_food(self, food, expected_version, name, nutrients):
+    def revise_food(self, food, expected_version, name, nutrients, *, portions=None, metadata=None, basis=None, unit=None, category=...):
         c = self.get_connection()
         old = c.execute('SELECT r.* FROM foods f JOIN food_revisions r ON r.food_id=f.id AND r.revision=f.current_revision WHERE f.id=? AND f.current_revision=?',(food,expected_version)).fetchone()
         if old is None:
             raise ValueError('Version conflict')
         revision=uid()
-        self._food_revision(food,revision,expected_version+1,name,nutrients,Decimal(old['basis_scaled'])/1000,old['basis_unit'],old['provider'],old['license'],old['provenance'],{field:old[field] for field in ('external_id','source_revision','source_url','retrieved_at','brand','barcode','normalization_version')},basis_status=old['basis_status'])
-        c.execute('INSERT INTO basis_confirmations SELECT ?,actor_id,evidence,origin_revision FROM basis_confirmations WHERE revision_id=?',(revision,old['id']))
+        self._food_revision(food,revision,expected_version+1,name,nutrients,Decimal(old['basis_scaled'])/1000 if basis is None else basis,old['basis_unit'] if unit is None else unit,old['provider'],old['license'],old['provenance'],{**{field:old[field] for field in ('external_id','source_revision','source_url','retrieved_at','brand','barcode','normalization_version')},**(metadata or {})},basis_status=old['basis_status'])
+        self._copy_portions(old['id'],revision,portions,unit or old['basis_unit'])
+        detail=c.execute('SELECT * FROM food_revision_details WHERE revision_id=?',(old['id'],)).fetchone()
+        if category is ...:
+            c.execute('INSERT INTO food_revision_details SELECT ?,category,origin_food_id,origin_revision_id FROM food_revision_details WHERE revision_id=?',(revision,old['id']))
+        else:
+            c.execute('INSERT INTO food_revision_details VALUES(?,?,?,?)',(revision,category,detail['origin_food_id'] if detail else None,detail['origin_revision_id'] if detail else None))
+        if basis is None and unit is None:
+            c.execute('INSERT INTO basis_confirmations SELECT ?,actor_id,evidence,origin_revision FROM basis_confirmations WHERE revision_id=?',(revision,old['id']))
         c.execute('UPDATE foods SET current_revision=current_revision+1 WHERE id=? AND current_revision=?',(food,expected_version))
         return revision
 
@@ -185,7 +192,7 @@ class Repository:
         c.execute('INSERT INTO diary_entry_revisions(id,entry_id,revision,food_revision_id,copied_name,quantity_scaled,basis_scaled,unit,occurred_at,local_date,timezone,time_precision,actor_id,reason) VALUES(?,?,1,?,?,?,?,?,?,?,?,?,?,?)',
             (revision,entry,food_revision,food['name'],amount,food['basis_scaled'],food['basis_unit'],occurred_at,local_date,timezone_name,'instant' if occurred_at else 'date_only',actor,'booking'))
         for n in c.execute('SELECT * FROM food_nutrients WHERE food_revision_id=?',(food_revision,)).fetchall():
-            value = None if n['value_scaled'] is None else int((Decimal(n['value_scaled'])*amount/food['basis_scaled']).quantize(Decimal(1), rounding=ROUND_HALF_EVEN))
+            value = None if n['value_scaled'] is None or n['status']=='legacy_unverified' else int((Decimal(n['value_scaled'])*amount/food['basis_scaled']).quantize(Decimal(1), rounding=ROUND_HALF_EVEN))
             c.execute('INSERT INTO diary_snapshot_nutrients VALUES(?,?,?,?,?,?,?,?,?,?)',(revision,n['code'],n['unit'],n['definition'],n['value_scaled'],value,None,n['status'],n['method'],'1'))
         c.execute("INSERT INTO audit_events(actor_id,subject_id,operation,object_id,revision,result) VALUES(?,?,'diary:create',?,1,'ok')",(actor,subject,entry))
         return entry
@@ -218,6 +225,8 @@ class Repository:
         c.execute('INSERT INTO food_revisions('+','.join(row)+') VALUES('+','.join('?' for _ in row)+')',tuple(row.values()))
         columns=[r[1] for r in c.execute('PRAGMA table_info(food_nutrients)')]
         c.execute('INSERT INTO food_nutrients('+','.join(columns)+') SELECT '+','.join('?' if col=='food_revision_id' else col for col in columns)+' FROM food_nutrients WHERE food_revision_id=?',(row['id'],old['id']))
+        self._copy_portions(old['id'],row['id'],None,unit)
+        c.execute('INSERT INTO food_revision_details SELECT ?,category,origin_food_id,origin_revision_id FROM food_revision_details WHERE revision_id=?',(row['id'],old['id']))
         c.execute('INSERT INTO basis_confirmations VALUES(?,?,?,?)',(row['id'],actor,evidence,row['id']))
         c.execute('UPDATE foods SET current_revision=? WHERE id=?',(expected_version+1,food))
         c.execute("INSERT INTO audit_events(actor_id,subject_id,operation,object_id,result) VALUES(?,?,'food:basis_confirm',?,'ok')",(actor,identity.subject,row['id']))

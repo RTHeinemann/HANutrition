@@ -6,6 +6,7 @@ from homeassistant.exceptions import HomeAssistantError
 
 from .authorization import Authorizer, PersistentIdentities, PersistentGrants, resolved
 from .database import NutritionDatabase
+from .catalog import CatalogService
 
 
 class Unavailable(HomeAssistantError):
@@ -21,6 +22,7 @@ class Runtime:
         self.loaded = False
         self.closed = False
         self.authorizer = Authorizer(PersistentIdentities(self), PersistentGrants(self))
+        self.catalog = CatalogService(self)
 
     async def worker(self, fn, *args):
         future = asyncio.get_running_loop().run_in_executor(self.executor, fn, *args)

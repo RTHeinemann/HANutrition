@@ -1,0 +1,277 @@
+"""Local catalog. Repository is trusted worker-only; CatalogService is the HA boundary.
+
+No network, name-based identity binding, public transport or implicit booking.
+"""
+from datetime import datetime, timezone
+from decimal import Decimal, ROUND_HALF_EVEN
+import json
+import hashlib
+import sqlite3
+import unicodedata
+from .persistence import uid, scaled
+from .storage import atomic
+
+CORE=('energy_kcal','protein','fat','carbohydrate_available','carbohydrate_total')
+
+
+def fold(text):
+    return unicodedata.normalize('NFKC',text).casefold().replace('ä','ae').replace('ö','oe').replace('ü','ue')
+
+
+def nutrients_complete(values):
+    result={code:dict(item) for code,item in values.items()}
+    for code in CORE:
+        result.setdefault(code,dict(value=None,status='missing',unit='kcal' if code=='energy_kcal' else 'g',definition=code))
+    for code,item in result.items():
+        if not isinstance(code,str) or not code or item['definition']!=code:
+            raise ValueError('Explicit nutrient definition required')
+        if code in CORE and item['unit']!=('kcal' if code=='energy_kcal' else 'g'):
+            raise ValueError('Invalid nutrient unit')
+        if item['status'] not in {'known','missing','estimated'}:
+            raise ValueError('Only explicit reviewed input accepted')
+        if (item['status']=='missing') != (item['value'] is None):
+            raise ValueError('Missing is distinct from zero')
+        if item['status']=='estimated' and not item.get('method'):
+            raise ValueError('Estimate method required')
+        if item['value'] is not None: scaled(item['value'])
+    return result
+
+
+def portions_valid(portions, unit):
+    result=[]
+    for p in portions:
+        if not isinstance(p.get('label'),str) or not p['label'].strip() or p.get('unit')!=unit or not p.get('conversion_source'):
+            raise ValueError('Explicit compatible portion conversion required')
+        result.append(dict(label=p['label'],quantity=scaled(p['quantity'],positive=True,maximum='1000000'),unit=unit,conversion_source=p['conversion_source']))
+    return result
+
+
+class CatalogRepository:
+    def _copy_portions(self, old, new, portions, unit):
+        c=self.get_connection()
+        if portions is None:
+            portions=[dict(label=r['label'],quantity=Decimal(r['mass_scaled'])/1000,unit=r['unit'],conversion_source=r['conversion_source']) for r in c.execute('SELECT * FROM food_portions WHERE food_revision_id=?',(old,))]
+        for p in portions_valid(portions,unit):
+            c.execute('INSERT INTO food_portions VALUES(?,?,?,?,?,?)',(uid(),new,p['label'],p['quantity'],p['unit'],p['conversion_source']))
+
+    def _visible(self, subject, food, archived=False):
+        c=self.get_connection()
+        row=c.execute('SELECT * FROM foods WHERE id=?',(food,)).fetchone()
+        bound=c.execute("SELECT 1 FROM subjects WHERE id=? AND status='bound'",(subject,)).fetchone()
+        if not row or not bound or (row['deleted_at'] and not archived): raise ValueError('not_found')
+        share=c.execute('SELECT 1 FROM food_shares WHERE food_id=? AND subject_id=?',(food,subject)).fetchone()
+        if not (row['owner_subject_id']==subject or row['visibility']=='public_import' or (row['visibility']=='shared' and share)):
+            raise ValueError('not_found')
+        return row
+
+    def _owned(self, subject, food, version):
+        row=self._visible(subject,food,True)
+        if row['owner_subject_id']!=subject: raise ValueError('not_found')
+        if row['current_revision']!=version: raise ValueError('conflict')
+        return row
+
+    def catalog_get(self, subject, food, revision=None, archived=False):
+        header=self._visible(subject,food,archived)
+        c=self.get_connection()
+        r=c.execute('SELECT * FROM food_revisions WHERE food_id=? AND '+('id=?' if revision else 'revision=?'),(food,revision or header['current_revision'])).fetchone()
+        if not r: raise ValueError('not_found')
+        data={k:r[k] for k in ('id','food_id','revision','name','brand','barcode','provider','external_id','source_revision','source_url','license','provenance','retrieved_at','created_at','basis_status','normalization_version')}
+        data.update(revision_id=data.pop('id'),version=header['current_revision'],archived=header['deleted_at'] is not None,basis={'quantity':Decimal(r['basis_scaled'])/1000,'unit':r['basis_unit']},visibility=header['visibility'])
+        data['nutrients']={n['code']:dict(value=None if n['value_scaled'] is None else Decimal(n['value_scaled'])/1000,unit=n['unit'],status=n['status'],definition=n['definition'],method=n['method'],legacy_exact=n['legacy_exact']) for n in c.execute('SELECT * FROM food_nutrients WHERE food_revision_id=?',(r['id'],))}
+        for code in CORE: data['nutrients'].setdefault(code,dict(value=None,unit='kcal' if code=='energy_kcal' else 'g',status='missing',definition=code,method=None))
+        data['normalized_basis']={'quantity':100,'unit':r['basis_unit']}
+        data['normalized_nutrients']={code:{**n,'value':None if n['value'] is None or n['status']=='legacy_unverified' or r['basis_status']!='known' else (n['value']*100000/Decimal(r['basis_scaled'])).quantize(Decimal('0.001'),rounding=ROUND_HALF_EVEN)} for code,n in data['nutrients'].items()}
+        data['portions']=[dict(id=p['id'],label=p['label'],quantity=Decimal(p['mass_scaled'])/1000,unit=p['unit'],conversion_source=p['conversion_source']) for p in c.execute('SELECT * FROM food_portions WHERE food_revision_id=? ORDER BY label,id',(r['id'],))]
+        detail=c.execute('SELECT * FROM food_revision_details WHERE revision_id=?',(r['id'],)).fetchone()
+        data['category']=detail['category'] if detail else None
+        if detail and header['visibility']!='public_import': data['origin']={k:detail[k] for k in ('origin_food_id','origin_revision_id')}
+        pref=c.execute('SELECT * FROM food_preferences WHERE subject_id=? AND food_id=?',(subject,food)).fetchone()
+        data['personal']=dict(favorite=bool(pref['favorite']) if pref else False,aliases=json.loads(pref['aliases_json']) if pref else [],portions=json.loads(pref['portions_json']) if pref else [])
+        return data
+
+    @atomic
+    def catalog_create(self, subject, name, nutrients, *, basis=100, unit='g', portions=(), metadata=None, category=None):
+        if not isinstance(name,str) or not name.strip() or unit not in {'g','ml'}: raise ValueError('validation_error')
+        if metadata and metadata.get('barcode') is not None and not isinstance(metadata['barcode'],str): raise ValueError('Barcode must be TEXT')
+        c=self.get_connection()
+        if not c.execute("SELECT 1 FROM subjects WHERE id=? AND status='bound'",(subject,)).fetchone(): raise ValueError('not_found')
+        food,revision=uid(),uid()
+        c.execute("INSERT INTO foods(id,owner_subject_id,visibility) VALUES(?,?,'private')",(food,subject))
+        self._food_revision(food,revision,1,name,nutrients_complete(nutrients),basis,unit,None,None,'manual',metadata)
+        self._copy_portions(None,revision,portions,unit)
+        c.execute('INSERT INTO food_revision_details VALUES(?,?,NULL,NULL)',(revision,category))
+        return food,revision
+
+    def catalog_update(self, subject, food, expected_version, **changes):
+        # Ownership and expected_version checked in same write transaction as revision.
+        from .storage import transaction
+        with transaction(self.get_connection()):
+            header=self._owned(subject,food,expected_version)
+            if header['visibility']=='public_import': raise ValueError('not_found')
+            old=self.catalog_get(subject,food,archived=True)
+            if set(changes)-{'name','nutrients','portions','metadata','basis','unit','category'}: raise ValueError('validation_error')
+            if 'name' in changes and (not isinstance(changes['name'],str) or not changes['name'].strip()): raise ValueError('validation_error')
+            if changes.get('metadata',{}).get('barcode') is not None and not isinstance(changes['metadata']['barcode'],str): raise ValueError('validation_error')
+            values=changes.pop('nutrients',None)
+            if values is not None and self.get_connection().execute("SELECT 1 FROM food_revisions WHERE food_id=? AND basis_status='legacy_unverified'",(food,)).fetchone():
+                raise ValueError('Individual nutrient review required')
+            if values is None and (('basis' in changes and Decimal(str(changes['basis']))!=old['basis']['quantity']) or ('unit' in changes and changes['unit']!=old['basis']['unit'])):
+                raise ValueError('Explicit nutrient values required for basis change')
+            if values is None:
+                values=old['nutrients']
+            else: values=nutrients_complete(values)
+            return self.revise_food.__wrapped__(self,food,expected_version,changes.pop('name',old['name']),values,**changes)
+
+    @atomic
+    def catalog_archive(self, subject, food, expected_version, archived=True):
+        self._owned(subject,food,expected_version)
+        self.get_connection().execute('UPDATE foods SET deleted_at=?,current_revision=current_revision+1 WHERE id=?',(datetime.now(timezone.utc).isoformat() if archived else None,food))
+        # Revision numbering must remain contiguous even for status-only changes.
+        c=self.get_connection(); old=c.execute('SELECT * FROM food_revisions WHERE food_id=? ORDER BY revision DESC LIMIT 1',(food,)).fetchone()
+        row=dict(old);row.update(id=uid(),revision=expected_version+1,created_at=datetime.now(timezone.utc).isoformat())
+        c.execute('INSERT INTO food_revisions('+','.join(row)+') VALUES('+','.join('?' for _ in row)+')',tuple(row.values()))
+        self._clone_values(old['id'],row['id'])
+        return row['id']
+
+    def _clone_values(self, old, new):
+        c=self.get_connection()
+        for table,key in [('food_nutrients','food_revision_id'),('food_revision_details','revision_id'),('basis_confirmations','revision_id')]:
+            cols=[r[1] for r in c.execute('PRAGMA table_info('+table+')')]
+            c.execute('INSERT INTO '+table+'('+','.join(cols)+') SELECT '+','.join('?' if col==key else col for col in cols)+' FROM '+table+' WHERE '+key+'=?',(new,old))
+        unit=c.execute('SELECT basis_unit FROM food_revisions WHERE id=?',(new,)).fetchone()[0]
+        self._copy_portions(old,new,None,unit)
+
+    @atomic
+    def catalog_share(self, subject, food, expected_version, recipient, revoke=False, allow_copy=False):
+        self._owned(subject,food,expected_version)
+        c=self.get_connection()
+        if not c.execute("SELECT 1 FROM subjects WHERE id=? AND status='bound'",(recipient,)).fetchone(): raise ValueError('not_found')
+        c.execute('DELETE FROM food_copy_permissions WHERE food_id=? AND subject_id=?',(food,recipient))
+        if revoke: c.execute('DELETE FROM food_shares WHERE food_id=? AND subject_id=?',(food,recipient))
+        else:
+            c.execute('INSERT OR IGNORE INTO food_shares VALUES(?,?)',(food,recipient))
+            c.execute("UPDATE foods SET visibility='shared' WHERE id=?",(food,))
+
+        if not revoke and allow_copy:
+            c.execute('INSERT INTO food_copy_permissions VALUES(?,?)',(food,recipient))
+        header=c.execute('SELECT deleted_at FROM foods WHERE id=?',(food,)).fetchone()
+        return self.catalog_archive.__wrapped__(self,subject,food,expected_version,header['deleted_at'] is not None)
+
+    @atomic
+    def catalog_preferences(self, subject, food, *, favorite=False, aliases=(), portions=()):
+        self._visible(subject,food)
+        if not isinstance(favorite,bool) or any(not isinstance(a,str) or not a.strip() for a in aliases): raise ValueError('validation_error')
+        unit=self.catalog_get(subject,food)['basis']['unit']
+        p=portions_valid(portions,unit)
+        for item in p: item['quantity']=str(Decimal(item['quantity'])/1000)
+        self.get_connection().execute('INSERT INTO food_preferences VALUES(?,?,?,?,?) ON CONFLICT(subject_id,food_id) DO UPDATE SET favorite=excluded.favorite,aliases_json=excluded.aliases_json,portions_json=excluded.portions_json',(subject,food,int(favorite),json.dumps(list(aliases)),json.dumps(p)))
+
+    @atomic
+    def catalog_duplicate(self, subject, food):
+        old=self.catalog_get(subject,food)
+        header=self._visible(subject,food)
+        # Read/use does not grant copying a private shared product.
+        if header['owner_subject_id']!=subject and header['visibility']!='public_import' and not self.get_connection().execute('SELECT 1 FROM food_copy_permissions WHERE food_id=? AND subject_id=?',(food,subject)).fetchone(): raise ValueError('not_found')
+        f,r=uid(),uid();c=self.get_connection()
+        c.execute("INSERT INTO foods(id,owner_subject_id,visibility) VALUES(?,?,'private')",(f,subject))
+        src=dict(c.execute('SELECT * FROM food_revisions WHERE id=?',(old['revision_id'],)).fetchone());src.update(id=r,food_id=f,revision=1,created_at=datetime.now(timezone.utc).isoformat())
+        c.execute('INSERT INTO food_revisions('+','.join(src)+') VALUES('+','.join('?' for _ in src)+')',tuple(src.values()))
+        cols=[x[1] for x in c.execute('PRAGMA table_info(food_nutrients)')]
+        c.execute('INSERT INTO food_nutrients('+','.join(cols)+') SELECT '+','.join('?' if x=='food_revision_id' else x for x in cols)+' FROM food_nutrients WHERE food_revision_id=?',(r,old['revision_id']))
+        self._copy_portions(old['revision_id'],r,None,old['basis']['unit'])
+        c.execute('INSERT INTO food_revision_details VALUES(?,?,?,?)',(r,old['category'],food,old['revision_id']))
+        # Legacy copies still require explicit basis confirmation.
+        return f,r
+
+    def catalog_portion_quantity(self, subject, food, revision, portion_id, multiplier=1):
+        item=self.catalog_get(subject,food,revision)
+        amount=Decimal(scaled(multiplier,positive=True,maximum='1000000'))/1000
+        for portion in item['portions']:
+            if portion['id']==portion_id:
+                quantity=portion['quantity']*amount
+                scaled(quantity,positive=True,maximum='1000000')
+                return {'quantity':quantity,'unit':portion['unit'],'food_revision_id':revision}
+        raise ValueError('not_found')
+
+    def catalog_search(self, subject, query='', *, limit=50, favorites=False):
+        if not isinstance(query,str) or not isinstance(limit,int) or isinstance(limit,bool) or not 1<=limit<=200: raise ValueError('validation_error')
+        result=[];q=fold(query)
+        for row in self.get_connection().execute('SELECT id FROM foods ORDER BY id').fetchall():
+            try: item=self.catalog_get(subject,row['id'])
+            except ValueError: continue
+            if favorites and not item['personal']['favorite']: continue
+            terms=[item['name'],item['brand'] or '',*item['personal']['aliases']]
+            rank=0 if query==item['food_id'] else 1 if query and query==item['barcode'] else 2 if q in [fold(t) for t in terms] else 3
+            if not query or rank<3 or all(any(token in fold(t) for t in terms) for token in q.split()): result.append((rank,fold(item['name']),item['food_id'],item))
+        result.sort(key=lambda t:t[:3])
+        return dict(candidates=[r[3] for r in result[:limit]],count=len(result),has_more=len(result)>limit)
+
+    @atomic
+    def catalog_adopt_legacy(self, actor, food, evidence):
+        """Trusted explicit single-item adoption; not exposed as a payload operation.
+
+        Creates a new private identity, keeps originals quarantined/unmodified.
+        Basis and each nutrient still require their separate human reviews.
+        """
+        identity=self.identity(actor)
+        c=self.get_connection()
+        old=c.execute("SELECT f.* FROM foods f JOIN subjects s ON s.id=f.owner_subject_id WHERE f.id=? AND s.status='legacy_unbound' AND f.visibility='private' AND f.deleted_at IS NULL",(food,)).fetchone()
+        if not old or not identity or not identity.enabled or identity.kind!='human' or 'foods:write' not in identity.scopes or not isinstance(evidence,str) or not evidence.strip():
+            raise ValueError('not_found')
+        source=c.execute('SELECT * FROM food_revisions WHERE food_id=? AND revision=?',(food,old['current_revision'])).fetchone()
+        f,r=uid(),uid()
+        c.execute("INSERT INTO foods(id,owner_subject_id,visibility) VALUES(?,?,'private')",(f,identity.subject))
+        row=dict(source);row.update(id=r,food_id=f,revision=1,basis_status='legacy_unverified',created_at=datetime.now(timezone.utc).isoformat())
+        c.execute('INSERT INTO food_revisions('+','.join(row)+') VALUES('+','.join('?' for _ in row)+')',tuple(row.values()))
+        cols=[x[1] for x in c.execute('PRAGMA table_info(food_nutrients)')]
+        c.execute('INSERT INTO food_nutrients('+','.join(cols)+') SELECT '+','.join('?' if x=='food_revision_id' else x for x in cols)+' FROM food_nutrients WHERE food_revision_id=?',(r,source['id']))
+        self._copy_portions(source['id'],r,None,source['basis_unit'])
+        c.execute('INSERT INTO food_revision_details VALUES(?,NULL,?,?)',(r,food,source['id']))
+        c.execute("INSERT INTO audit_events(actor_id,subject_id,operation,object_id,result) VALUES(?,?,'food:legacy_adopt',?,'ok')",(actor,identity.subject,f))
+        # Evidence is immutable and bound to this adoption, not a basis confirmation.
+        c.execute('INSERT INTO nutrient_reviews VALUES(?,?,?,?)',(r,'__adoption_only__',actor,evidence))
+        return f,r
+
+    @atomic
+    def review_food_nutrients(self, food, expected_version, values, actor, evidence):
+        identity=self.identity(actor)
+        if not identity or not identity.enabled or identity.kind!='human' or 'foods:write' not in identity.scopes or not isinstance(evidence,str) or not evidence.strip(): raise ValueError('Human nutrient review required')
+        self._owned(identity.subject,food,expected_version)
+        old=self.catalog_get(identity.subject,food)
+        if old['basis_status']!='known': raise ValueError('Explicit basis confirmation required first')
+        # Individually selected values are reviewed; unselected legacy evidence remains unchanged.
+        checked=nutrients_complete(values)
+        nutrients=old['nutrients'];nutrients.update({k:checked[k] for k in values})
+        r=self.revise_food.__wrapped__(self,food,expected_version,old['name'],nutrients)
+        self.get_connection().executemany('INSERT INTO nutrient_reviews VALUES(?,?,?,?)',[(r,k,actor,evidence) for k in values])
+        return r
+
+
+class CatalogService:
+    """Internal application API. Only a verified HA Context supplies actor identity."""
+    def __init__(self, runtime): self.runtime=runtime
+
+    async def execute(self, hass, context, subject, operation, **payload):
+        from .runtime import Unavailable
+        async with self.runtime.lock:
+            if not self.runtime.loaded: raise Unavailable()
+            return await self._execute(hass,context,subject,operation,**payload)
+
+    async def _execute(self, hass, context, subject, operation, **payload):
+        if operation not in {'get','search','create','update','archive','share','preferences','duplicate','review'}: raise ValueError('validation_error')
+        gate='foods_read' if operation in {'get','search'} else 'foods_share' if operation=='share' else 'foods_write'
+        await self.runtime.authorizer.authorize(hass,getattr(context,'user_id',None),subject,gate)
+        if operation=='share':
+            await self.runtime.authorizer.authorize(hass,getattr(context,'user_id',None),subject,'foods_write')
+        def work():
+            db=self.runtime.db
+            if operation=='review': return db.review_food_nutrients(actor=context.user_id,**payload)
+            return getattr(db,'catalog_'+operation)(subject,**payload)
+        try:
+            result=await self.runtime.worker(work)
+        except (ValueError,TypeError,sqlite3.IntegrityError) as error:
+            code=str(error) if str(error) in {'not_found','conflict','validation_error'} else 'validation_error'
+            return dict(api_version='1',request_id=uid(),error={'code':code})
+        revision=hashlib.sha256(json.dumps(result,default=str,sort_keys=True).encode()).hexdigest()
+        result=json.loads(json.dumps(result,default=lambda v:float(v) if isinstance(v,Decimal) else str(v)))
+        return dict(api_version='1',request_id=uid(),calculation_version='1',data_revision=revision,data=result)

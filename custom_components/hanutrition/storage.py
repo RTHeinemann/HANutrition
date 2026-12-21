@@ -6,7 +6,7 @@ import sqlite3
 import shutil
 import tempfile
 
-VERSION = 4
+VERSION = 5
 LEGACY_TABLES = {'users', 'meals', 'food_entries', 'food_db'}
 
 
@@ -32,7 +32,8 @@ def _inspect_readonly(path):
                     'day_status','command_receipts','confirmation_proposals','audit_events','schema_migrations'}
         if version >= 3:
             required |= {'legacy_evidence','legacy_food_links','migration_reports'}
-        if version == 4: required.add('basis_confirmations')
+        if version >= 4: required.add('basis_confirmations')
+        if version >= 5: required |= {'food_revision_details','food_preferences','nutrient_reviews'}
         if required <= tables:
             with closing(sqlite3.connect(Path(path).resolve().as_uri()+'?mode=ro', uri=True)) as conn:
                 versions={r[0] for r in conn.execute('SELECT version FROM schema_migrations')}

@@ -81,10 +81,10 @@ def _signature(c,table):
 
 
 def validate_structure(c,version):
-    if version not in (3,4):return
+    if version not in (3,4,5):return
     with closing(sqlite3.connect(':memory:')) as reference:
-        execute_sql(reference,Path(__file__).with_name('schema_history').joinpath('v3.sql').read_text())
-        if version==4:protections(reference)
+        execute_sql(reference,Path(__file__).with_name('schema_history').joinpath('v3.sql' if version==3 else 'v4.sql').read_text())
+        if version==5: execute_sql(reference,Path(__file__).with_name('schema_history').joinpath('catalog_v5.sql').read_text())
         actual=_tables(c)
         for table in _tables(reference):
             if table not in actual or _signature(c,table)!=_signature(reference,table):

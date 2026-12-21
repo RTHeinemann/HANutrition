@@ -8,6 +8,7 @@ import json
 import logging
 from .storage import atomic, transaction, inspect_version, VERSION
 from .persistence import Repository, install, scaled
+from .catalog import CatalogRepository
 from . import migration
 from .integrity import protections, validate_dates, validate_structure
 from pathlib import Path
@@ -73,7 +74,7 @@ FOOD_DATABASE: Dict[str, Dict[str, Any]] = {
 }
 
 
-class NutritionDatabase(Repository):
+class NutritionDatabase(CatalogRepository, Repository):
     """SQLite database for nutrition tracking."""
     
     def __init__(self, db_path: str, db_dir: str):
@@ -100,12 +101,12 @@ class NutritionDatabase(Repository):
         with transaction(self._conn):
             if admission == 'fresh':
                 self._create_legacy_schema()
-            report = migration.preflight(self._conn)
+            report = {'from_version':version,'normalized_history':'unchanged'} if version >= 3 else migration.preflight(self._conn)
             if admission != 'fresh' and self.db_path != ':memory:':
                 backup = Path(self.db_path + '.pre-p13-' + str(uuid4()) + '.backup')
                 migration.backup_database(self.db_path, backup)
                 report['backup_file'] = backup.name
-            if version == 3:
+            if version in (3,4):
                 try:
                     validate_dates(self._conn)
                 except ValueError:
@@ -113,13 +114,18 @@ class NutritionDatabase(Repository):
                 if self._conn.execute('PRAGMA foreign_key_check').fetchall():
                     raise migration.MigrationError({'errors':[{'code':'foreign_key_check','category':'sqlite_integrity'}]})
                 protections(self._conn)
-                report.update(from_version=3,to_version=4,integrity='ok',normalized_history='unchanged')
-                self._conn.execute('INSERT INTO migration_reports(version,report_json) VALUES(4,?)',(json.dumps(report,sort_keys=True),))
+                report.update(from_version=version,to_version=4,integrity='ok',normalized_history='unchanged')
+                self._conn.execute('INSERT OR IGNORE INTO migration_reports(version,report_json) VALUES(4,?)',(json.dumps(report,sort_keys=True),))
             else:
                 install(self._conn)
                 migration.migrate(self._conn, report)
-            self._conn.execute('INSERT INTO schema_migrations(version) VALUES(4)')
+            self._conn.execute('INSERT OR IGNORE INTO schema_migrations(version) VALUES(4)')
             validate_structure(self._conn,4)
+            from .integrity import execute_sql
+            execute_sql(self._conn,Path(__file__).with_name('schema_history').joinpath('catalog_v5.sql').read_text())
+            self._conn.execute('INSERT INTO schema_migrations(version) VALUES(5)')
+            self._conn.execute("INSERT INTO migration_reports(version,report_json) VALUES(5,?)",(json.dumps({'from_version':version,'to_version':5,'normalized_history':'unchanged'}),))
+            validate_structure(self._conn,5)
             self._conn.execute(f"PRAGMA user_version={VERSION}")
 
     def _create_legacy_schema(self):

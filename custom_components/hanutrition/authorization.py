@@ -19,6 +19,7 @@ class AccessDenied(HomeAssistantError):
 
 
 OPERATIONS = {
+    "foods_read":"foods:read", "foods_write":"foods:write", "foods_share":"grants:manage",
     "log_meal": "diary:write", "log_quick": "diary:write",
     "add_food": "foods:write", "diary_list": "diary:read",
     "goals_change": "goals:write", "diary_delete": "diary:delete",
