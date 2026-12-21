@@ -137,10 +137,10 @@ CREATE TABLE users (
             );
 CREATE INDEX diary_meals_owner_date ON diary_meals(subject_id,local_date);
 CREATE INDEX grants_actor_subject ON access_grants(actor_id,subject_id,scope);
-CREATE INDEX idx_food_entries_meal 
+CREATE INDEX idx_food_entries_meal
             ON food_entries(meal_id)
         ;
-CREATE INDEX idx_meals_user_date 
+CREATE INDEX idx_meals_user_date
             ON meals(user_id, meal_date)
         ;
 CREATE TRIGGER goals_no_overlap BEFORE INSERT ON goal_revisions BEGIN
