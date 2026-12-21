@@ -230,3 +230,24 @@ def test_portion_selection_revision_bound_and_category_preserved(db):
     r3=db.catalog_update(s,f,2,category='Eigene Kategorie')
     assert db.catalog_get(s,f,r2)['category']=='Milchprodukt'
     assert db.catalog_get(s,f,r3)['category']=='Eigene Kategorie'
+
+
+def test_f01_laundered_legacy_cannot_normalize_or_duplicate_as_verified(db):
+    c=db.get_connection();old=c.execute("SELECT * FROM food_revisions WHERE basis_status='legacy_unverified' LIMIT 1").fetchone()
+    subject=c.execute('SELECT owner_subject_id FROM foods WHERE id=?',(old['food_id'],)).fetchone()[0]
+    db.configure_identity('reviewer','human',subject,{'foods:write','foods:read'})
+    row=dict(old);row.update(id='old-laundered',revision=2,basis_status='known')
+    c.execute('INSERT INTO food_revisions('+','.join(row)+') VALUES('+','.join('?' for _ in row)+')',tuple(row.values()))
+    c.execute("INSERT INTO food_nutrients(food_revision_id,code,unit,definition,value_scaled,status) VALUES('old-laundered','protein','g','protein',16000,'known')")
+    c.execute('UPDATE foods SET current_revision=2 WHERE id=?',(old['food_id'],));c.commit()
+    assert db.catalog_get(subject,old['food_id'])['normalized_nutrients']['protein']['value'] is None
+    with pytest.raises(ValueError,match='basis confirmation'):db.review_food_nutrients(old['food_id'],2,{'protein':n(16)},'reviewer','review attempted')
+    f,r=db.catalog_duplicate(subject,old['food_id'])
+    assert db.catalog_get(subject,f)['basis_status']=='legacy_unverified'
+    with pytest.raises(ValueError):db.book_snapshot(subject,'reviewer',r,100,'2026-12-21')
+
+
+def test_f08_unreviewed_numeric_legacy_value_has_no_consumption(db):
+    s=owner(db);f,r=db.create_food(s,'Numeric legacy',{'protein':n(16,status='legacy_unverified')})
+    db.book_snapshot(s,'alice',r,250,'2026-12-21')
+    assert tuple(db.get_connection().execute('SELECT consumed_scaled,status FROM diary_snapshot_nutrients').fetchone())==(None,'legacy_unverified')
