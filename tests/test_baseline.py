@@ -33,6 +33,5 @@ def test_identity_fixture_is_explicit(identities):
         {"subject": "test-alice", "scopes": ["diary:read"]}]
 
 def test_handler_harness_executes_real_logging(modules, hass, db):
-    asyncio.run(modules.services._handle_log_quick(
-        hass, SimpleNamespace(data={"food_name": "reis", "quantity": 1})))
+    modules.services._book_quick(db, 1, {"food_name": "reis", "quantity": 1})
     assert db.get_daily_totals()["calories"] == 130

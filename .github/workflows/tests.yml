@@ -19,3 +19,13 @@ jobs:
         with:
           name: offline-test-results
           path: test-results.xml
+  ha-runtime:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Native HA lifecycle and actor propagation (synthetic, no network)
+        run: >-
+          docker run --rm --network none --tmpfs /config
+          -v "$PWD/custom_components:/config/custom_components:ro"
+          -v "$PWD/scripts/check_ha_runtime.py:/check.py:ro"
+          --entrypoint python homeassistant/home-assistant:2026.12.1 /check.py

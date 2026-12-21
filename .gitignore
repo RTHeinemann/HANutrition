@@ -22,3 +22,5 @@ Thumbs.db
 .venv/
 .pytest_cache/
 test-results.xml
+
+.ha-p12-test/

@@ -161,7 +161,7 @@ class NutritionDatabase:
         # Create default user if none exists
         self._ensure_default_user()
         
-        _LOGGER.info("HANutrition database initialized at %s", self.db_path)
+        _LOGGER.debug("HANutrition database initialized")
     
     def _seed_food_database(self) -> None:
         """Populate food database table with common foods."""
@@ -182,7 +182,7 @@ class NutritionDatabase:
                     info.get("serving_g", "g"),
                 ))
             except Exception as e:
-                _LOGGER.error("Error seeding food '%s': %s", name, e)
+                _LOGGER.error("HANutrition database operation failed")
         
         self._conn.commit()
     
@@ -252,7 +252,7 @@ class NutritionDatabase:
             conn.commit()
             return True
         except Exception as e:
-            _LOGGER.error("Error adding food '%s': %s", name, e)
+            _LOGGER.error("HANutrition database operation failed")
             return False
     
     def search_food(self, query: str) -> List[Dict]:
@@ -301,7 +301,7 @@ class NutritionDatabase:
             conn.commit()
             return cursor.lastrowid
         except Exception as e:
-            _LOGGER.error("Error adding user '%s': %s", name, e)
+            _LOGGER.error("HANutrition database operation failed")
             return None
     
     def set_active_user(self, user_id: int) -> bool:

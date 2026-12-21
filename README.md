@@ -1,3 +1,5 @@
+> **P1.2 Sicherheitsänderung:** Legacy-Aufrufe benötigen Actor, expliziten Subject und eine sichere serverseitige Bindung. Standardmäßig sind Bindungen leer: kein Zugriff. Keine Namens-/Admin-Fallbacks. Persönliche Sensoren standardmäßig aus. Details und Grenzen: [P1.2](docs/P1_2.md).
+
 # HANutrition 🍎
 
 Track your nutrition in Home Assistant!

@@ -1,0 +1,95 @@
+"""Server-owned authorization boundary. No payload identity or admin bypass."""
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from typing import Protocol
+
+from homeassistant.exceptions import HomeAssistantError
+
+
+class AccessDenied(HomeAssistantError):
+    """Deliberately non-disclosing authorization error."""
+
+    def __init__(self):
+        super().__init__("HANutrition: forbidden")
+
+
+OPERATIONS = {
+    "log_meal": "diary:write", "log_quick": "diary:write",
+    "add_food": "foods:write", "diary_list": "diary:read",
+    "goals_change": "goals:write", "diary_delete": "diary:delete",
+}
+
+
+@dataclass(frozen=True)
+class Identity:
+    kind: str  # human or technical; unknown is denied
+    subject: str | None
+    scopes: frozenset[str]
+    enabled: bool = True
+
+
+@dataclass(frozen=True)
+class Grant:
+    actor: str
+    subject: str
+    scope: str
+    expires_at: datetime
+    revoked: bool = False
+
+
+class IdentityStore(Protocol):
+    def get(self, actor: str) -> Identity | None: ...
+    def legacy_row(self, subject: str) -> int | None: ...
+
+
+class GrantStore(Protocol):
+    def allows(self, actor: str, subject: str, scope: str, now: datetime) -> bool: ...
+
+
+class MemoryIdentities:
+    """Empty by default. Trusted adapters only; never populate from action payloads."""
+    def __init__(self):
+        self.identities: dict[str, Identity] = {}
+        self.rows: dict[str, int] = {}
+
+    def get(self, actor):
+        return self.identities.get(actor)
+
+    def legacy_row(self, subject):
+        return self.rows.get(subject)
+
+
+class MemoryGrants:
+    def __init__(self):
+        self.grants: list[Grant] = []
+
+    def allows(self, actor, subject, scope, now):
+        return any(g.actor == actor and g.subject == subject and g.scope == scope
+                   and not g.revoked and g.expires_at.tzinfo is not None
+                   and g.expires_at > now for g in self.grants)
+
+
+class Authorizer:
+    def __init__(self, identities: IdentityStore, grants: GrantStore):
+        self.identities = identities
+        self.grants = grants
+
+    async def authorize(self, hass, actor, subject, operation):
+        scope = OPERATIONS.get(operation)
+        if not actor or not isinstance(subject, str) or not subject or not scope:
+            raise AccessDenied()
+        user = await hass.auth.async_get_user(actor)
+        identity = self.identities.get(actor)
+        if (user is None or not user.is_active or identity is None
+                or not identity.enabled or identity.kind not in {"human", "technical"}
+                or scope not in identity.scopes):
+            raise AccessDenied()
+        # HA read-only membership is authoritative, not a supplied role.
+        if scope.endswith((":write", ":delete", ":manage")) and any(
+                group.id == "system-read-only" for group in user.groups):
+            raise AccessDenied()
+        if identity.kind == "human" and identity.subject == subject:
+            return identity
+        if not self.grants.allows(actor, subject, scope, datetime.now(timezone.utc)):
+            raise AccessDenied()
+        return identity

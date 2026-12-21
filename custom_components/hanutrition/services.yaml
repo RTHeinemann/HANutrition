@@ -2,6 +2,12 @@ log_meal:
   name: Log meal
   description: Loggt eine Mahlzeit mit Nährwerten.
   fields:
+    subject:
+      name: Subject
+      description: Explizites Ziel; keine Berechtigung und keine Identitätsdelegation.
+      required: true
+      selector:
+        text:
     meal_type:
       name: Mahlzeittyp
       description: Typ der Mahlzeit.
@@ -75,8 +81,14 @@ log_meal:
 
 add_food:
   name: Add food
-  description: Fügt ein Lebensmittel zur Datenbank hinzu.
+  description: In P1.2 gesperrt; Legacy-Katalog enthält keine sicheren Eigentümer.
   fields:
+    subject:
+      name: Subject
+      description: Explizites Ziel; keine Berechtigung und keine Identitätsdelegation.
+      required: true
+      selector:
+        text:
     food_name:
       name: Lebensmittel
       description: Name des Lebensmittels.
@@ -128,6 +140,12 @@ log_quick:
   name: Quick log
   description: Schnelles Logging mit vorhandenem Lebensmitteleintrag.
   fields:
+    subject:
+      name: Subject
+      description: Explizites Ziel; keine Berechtigung und keine Identitätsdelegation.
+      required: true
+      selector:
+        text:
     food_name:
       name: Lebensmittel
       description: Name des Lebensmittels.

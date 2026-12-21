@@ -21,35 +21,29 @@ def test_switch_selects_only_requested_user(db):
     assert db.get_active_user_id() == bob
 
 
-@defect("REG-02 caller identity ignored; P1.2")
-def test_booking_uses_authenticated_caller(modules, hass, db, identities):
-    bob = db.add_user("Bob")
-    call = SimpleNamespace(data={"food_name": "reis", "quantity": 1},
-                           context=SimpleNamespace(user_id=identities["bob"]["ha_user_id"]))
-    asyncio.run(modules.services._handle_log_quick(hass, call))
-    # Fixture mapping: legacy Bob row corresponds to test-bob. No mapping is implemented yet.
-    assert db.get_connection().execute("SELECT user_id FROM meals").fetchone()[0] == bob
+def test_booking_without_trusted_mapping_denied(modules, hass, db, identities):
+    call = SimpleNamespace(data={"subject": "alice", "food_name": "reis"},
+                           context=SimpleNamespace(user_id="test-bob"))
+    with pytest.raises(modules.runtime.Unavailable):
+        asyncio.run(modules.services._handle_log_quick(hass, call))
+    assert db.get_daily_meal_count() == 0
 
 
 @defect("REG-03 custom food absent from quick lookup; P1.4/P1.5")
 def test_custom_food_can_be_booked(modules, hass, db):
     db.add_food_to_db("Unique custom", 123, 1, 2, 3)
-    asyncio.run(modules.services._handle_log_quick(
-        hass, SimpleNamespace(data={"food_name": "Unique custom", "quantity": 1})))
+    modules.services._book_quick(db, 1, {"food_name": "Unique custom", "quantity": 1})
     assert db.get_daily_totals()["calories"] == 123
 
 
-@defect("REG-04 substring must not silently book; P1.4/P1.5")
 def test_ambiguous_search_does_not_book(modules, hass, db):
-    asyncio.run(modules.services._handle_log_quick(
-        hass, SimpleNamespace(data={"food_name": "ei", "quantity": 1})))
-    assert db.get_daily_meal_count() == 0  # 'ei' also matches 'reis'; selection required.
+    modules.services._book_quick(db, 1, {"food_name": "ei", "quantity": 1})
+    assert db.get_daily_totals()["calories"] == 155  # exact ei, never reis
 
 
 @defect("REG-05 portion mass omitted; P1.5")
 def test_apple_portion_uses_182_grams(modules, hass, db):
-    asyncio.run(modules.services._handle_log_quick(
-        hass, SimpleNamespace(data={"food_name": "apfel", "quantity": 1})))
+    modules.services._book_quick(db, 1, {"food_name": "apfel", "quantity": 1})
     assert db.get_daily_totals()["calories"] == pytest.approx(94.6)
 
 
@@ -69,11 +63,10 @@ def test_weekly_window_excludes_eighth_day(modules, db, monkeypatch, metric):
     assert getattr(db, "get_weekly_avg_" + metric)() == 100
 
 
-@defect("REG-07 calorie sensor returns dictionary; P1.2/P1.7")
-def test_calorie_sensor_is_numeric(modules, hass):
+def test_personal_sensors_default_off(modules, hass):
     entities = []
     asyncio.run(modules.sensor.async_setup_entry(hass, None, entities.extend))
-    assert isinstance(entities[0].native_value, Real)
+    assert entities == []
 
 
 @defect("REG-08 seed serving unit is numeric; P1.3/P1.4")

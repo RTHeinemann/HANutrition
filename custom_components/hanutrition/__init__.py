@@ -1,46 +1,60 @@
-"""HANutrition - Nutrition tracking integration for Home Assistant."""
+"""HANutrition integration lifecycle; actions outlive entry reloads."""
+import asyncio
 
 from homeassistant.core import HomeAssistant
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.helpers import config_validation as cv
 
 from .const import DOMAIN
-from .database import NutritionDatabase
-from .services import register_services, SERVICE_DESCRIPTORS
-import logging
-
-_LOGGER = logging.getLogger(__name__)
+from .runtime import Runtime
+from .services import register_services
 
 CONFIG_SCHEMA = cv.empty_config_schema(DOMAIN)
-
 PLATFORMS = ["sensor"]
 
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
-    """Set up the HANutrition component."""
-    db_dir = hass.config.path(DOMAIN)
-    db_path = hass.config.path(f"{DOMAIN}/hanutrition.db")
-    
-    db = NutritionDatabase(db_path, db_dir)
-    db.initialize()
-    
-    hass.data.setdefault(DOMAIN, {})["database"] = db
-    
+    state = hass.data.setdefault(DOMAIN, {})
+    state.setdefault("lifecycle_lock", asyncio.Lock())
     register_services(hass)
-    hass.data.setdefault(DOMAIN, {})["services_registered"] = True
-    hass.data.setdefault(DOMAIN, {})["service_descriptors"] = SERVICE_DESCRIPTORS
-    
+    if "stop_unsub" not in state:
+        async def shutdown(event):
+            async with state["lifecycle_lock"]:
+                runtime = state.pop("runtime", None)
+                if runtime is not None:
+                    await runtime.close()
+        state["stop_unsub"] = hass.bus.async_listen_once("homeassistant_stop", shutdown)
     return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Set up HANutrition from a config entry."""
-    await async_setup(hass, {})
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    state = hass.data[DOMAIN]
+    async with state["lifecycle_lock"]:
+        if state.get("runtime") is not None:
+            return False
+        runtime = Runtime(hass.config.path(f"{DOMAIN}/hanutrition.db"), hass.config.path(DOMAIN))
+        await runtime.open()
+        state["runtime"] = runtime
+        try:
+            await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+        except BaseException:
+            state.pop("runtime", None)
+            try:
+                await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+            finally:
+                await runtime.close()
+            raise
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Unload a config entry."""
-    unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
-    return unload_ok
+    state = hass.data[DOMAIN]
+    async with state["lifecycle_lock"]:
+        runtime = state.get("runtime")
+        if runtime is None:
+            return True
+        if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+            return False
+        state.pop("runtime", None)
+        await runtime.close()
+        return True

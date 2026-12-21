@@ -27,12 +27,14 @@ def modules(monkeypatch):
     package = ModuleType("hn_unit")
     package.__path__ = [str(ROOT / "custom_components/hanutrition")]
     monkeypatch.setitem(sys.modules, "hn_unit", package)
-    names = ["homeassistant", "homeassistant.core", "homeassistant.config_entries",
+    names = ["homeassistant", "homeassistant.core", "homeassistant.exceptions", "homeassistant.config_entries",
              "homeassistant.helpers", "homeassistant.helpers.config_validation",
              "homeassistant.helpers.entity_platform", "homeassistant.helpers.restore_state",
              "homeassistant.components", "homeassistant.components.sensor"]
     for name in names:
         monkeypatch.setitem(sys.modules, name, ModuleType(name))
+    sys.modules["homeassistant.exceptions"].HomeAssistantError = type("HomeAssistantError", (Exception,), {})
+    sys.modules["homeassistant.helpers.config_validation"].empty_config_schema = lambda domain: {}
     sys.modules["homeassistant.core"].HomeAssistant = object
     sys.modules["homeassistant.core"].ServiceCall = object
     sys.modules["homeassistant.config_entries"].ConfigEntry = object
@@ -43,7 +45,7 @@ def modules(monkeypatch):
     cv.string = str
     cv.positive_float = float  # Validation semantics are NOT tested by this double.
     result = SimpleNamespace(**{name: importlib.import_module("hn_unit." + name)
-                               for name in ["const", "database", "services", "sensor"]})
+                               for name in ["const", "database", "authorization", "runtime", "services", "sensor"]})
     yield result
     for name in list(sys.modules):
         if name.startswith("hn_unit."):
