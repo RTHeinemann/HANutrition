@@ -71,6 +71,16 @@ async def main(restart=False):
         catalog=CatalogService(runtime)
         result=await catalog.execute(hass,Context(user_id=alice.id),owner,'create',name='Synthetic Proteinquark',nutrients={'protein':{'value':16,'unit':'g','status':'known','definition':'protein'}},portions=[{'label':'Becher','quantity':250,'unit':'g','conversion_source':'synthetic label'}])
         food,revision=result['data']
+        await catalog.execute(hass,Context(user_id=alice.id),owner,'preferences',food=food,portions=[{'label':'Mein Becher','quantity':250,'unit':'g','conversion_source':'synthetic personal label'}])
+        personal=(await catalog.execute(hass,Context(user_id=alice.id),owner,'get',food=food))['data']['personal']['portions'][0]['id']
+        assert (await catalog.execute(hass,Context(user_id=alice.id),owner,'create',name='Invalid shape',nutrients=None))['error']['code']=='validation_error'
+        basis_food,basis_original=(await catalog.execute(hass,Context(user_id=alice.id),owner,'create',name='Basis regression',nutrients={}))['data']
+        await catalog.execute(hass,Context(user_id=alice.id),owner,'preferences',food=basis_food,portions=[{'label':'Personal old g','quantity':250,'unit':'g','conversion_source':'synthetic personal label'}])
+        basis_personal=(await catalog.execute(hass,Context(user_id=alice.id),owner,'get',food=basis_food))['data']['personal']['portions'][0]['id']
+        basis_renamed=(await catalog.execute(hass,Context(user_id=alice.id),owner,'update',food=basis_food,expected_version=1,name='Renamed basis'))['data']
+        assert (await catalog.execute(hass,Context(user_id=alice.id),owner,'portion_quantity',food=basis_food,revision=basis_renamed,portion_id=basis_personal))['data']['quantity']==250
+        basis_changed=(await catalog.execute(hass,Context(user_id=alice.id),owner,'update',food=basis_food,expected_version=2,unit='ml',nutrients={'protein':{'value':5,'unit':'g','status':'known','definition':'protein'}},portions=[]))['data']
+        assert (await catalog.execute(hass,Context(user_id=alice.id),owner,'portion_quantity',food=basis_food,revision=basis_changed,portion_id=basis_personal))['error']['code']=='not_found'
         assert (await catalog.execute(hass,Context(user_id=bob.id),bob_owner,'search',query=food))['data']['count']==0
         await catalog.execute(hass,Context(user_id=alice.id),owner,'share',food=food,expected_version=1,recipient=bob_owner)
         assert (await catalog.execute(hass,Context(user_id=bob.id),bob_owner,'get',food=food))['data']['name']=='Synthetic Proteinquark'
@@ -82,7 +92,8 @@ async def main(restart=False):
         runtime=hass.data['hanutrition']['runtime']
         catalog=CatalogService(runtime)
         assert (await catalog.execute(hass,Context(user_id=alice.id),owner,'get',food=food))['data']['portions'][0]['quantity']==250
-        expected={'food':food,'revision':revision,'alice':alice.id,'bob':bob.id,'jarvis':jarvis.id,'new_alice':new_alice.id,'subject':owner}
+        assert (await catalog.execute(hass,Context(user_id=alice.id),owner,'portion_quantity',food=food,revision=revision,portion_id=personal))['data']['quantity']==250
+        expected={'personal':personal,'basis_food':basis_food,'basis_original':basis_original,'basis_renamed':basis_renamed,'basis_changed':basis_changed,'basis_personal':basis_personal,'food':food,'revision':revision,'alice':alice.id,'bob':bob.id,'jarvis':jarvis.id,'new_alice':new_alice.id,'subject':owner}
         Path('/config/synthetic-expectations.json').write_text(json.dumps(expected))
     else:
         expected=json.loads(Path('/config/synthetic-expectations.json').read_text())
@@ -91,6 +102,14 @@ async def main(restart=False):
         item=(await CatalogService(runtime).execute(hass,Context(user_id=expected['alice']),owner,'get',food=expected['food']))['data']
         assert item['revision_id']==expected['revision'] and item['portions'][0]['quantity']==250
         assert item['nutrients']['protein']['value']==16
+        assert item['personal']['portions'][0]['id']==expected['personal'] and item['personal']['portions'][0]['selectable']
+        assert item['owner']=={'subject_id':owner,'is_self':True}
+        catalog=CatalogService(runtime)
+        changed=(await catalog.execute(hass,Context(user_id=expected['alice']),owner,'get',food=expected['basis_food']))['data']
+        assert changed['personal']['portions'][0]['status']=='stale'
+        assert changed['personal']['portions'][0]['bound_revision_ids']==[expected['basis_original'],expected['basis_renamed']]
+        assert (await catalog.execute(hass,Context(user_id=expected['alice']),owner,'portion_quantity',food=expected['basis_food'],revision=expected['basis_changed'],portion_id=expected['basis_personal']))['error']['code']=='not_found'
+        assert (await catalog.execute(hass,Context(user_id=expected['alice']),owner,'portion_quantity',food=expected['basis_food'],revision=expected['basis_renamed'],portion_id=expected['basis_personal']))['data']['unit']=='g'
         assert await runtime.worker(lambda:runtime.db.get_connection().execute("SELECT COUNT(*) FROM diary_snapshot_nutrients WHERE code='protein' AND consumed_scaled=40000").fetchone()[0])==1
         await runtime.authorizer.authorize(hass,expected['jarvis'],owner,'diary_list')
         for actor in [expected['jarvis'],expected['bob'],expected['new_alice'],None]:
@@ -111,7 +130,7 @@ async def main(restart=False):
     final_runtime=hass.data['hanutrition']['runtime']
     await hass.async_stop()
     assert final_runtime.closed
-    print('REAL_HA_P14_PASS catalog/private/share/revoke/snapshot/reload '+('restart persistent IDs/read/revoked/expired/same-name' if restart else 'setup/reload/unload/context/deny/technical-grant/stop'))
+    print('REAL_HA_P14_PASS personal-portions/binding/stale/validation/owner/catalog/private/share/revoke/snapshot/reload '+('restart persistent IDs/read/revoked/expired/same-name' if restart else 'setup/reload/unload/context/deny/technical-grant/stop'))
 
 
 if __name__ == '__main__':

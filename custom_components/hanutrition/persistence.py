@@ -164,6 +164,7 @@ class Repository:
             c.execute('INSERT INTO food_revision_details VALUES(?,?,?,?)',(revision,category,detail['origin_food_id'] if detail else None,detail['origin_revision_id'] if detail else None))
         if basis is None and unit is None:
             c.execute('INSERT INTO basis_confirmations SELECT ?,actor_id,evidence,origin_revision FROM basis_confirmations WHERE revision_id=?',(revision,old['id']))
+        self._carry_personal_portions(old['id'],revision)
         c.execute('UPDATE foods SET current_revision=current_revision+1 WHERE id=? AND current_revision=?',(food,expected_version))
         return revision
 
@@ -227,6 +228,7 @@ class Repository:
         c.execute('INSERT INTO food_nutrients('+','.join(columns)+') SELECT '+','.join('?' if col=='food_revision_id' else col for col in columns)+' FROM food_nutrients WHERE food_revision_id=?',(row['id'],old['id']))
         self._copy_portions(old['id'],row['id'],None,unit)
         c.execute('INSERT INTO food_revision_details SELECT ?,category,origin_food_id,origin_revision_id FROM food_revision_details WHERE revision_id=?',(row['id'],old['id']))
+        self._carry_personal_portions(old['id'],row['id'])
         c.execute('INSERT INTO basis_confirmations VALUES(?,?,?,?)',(row['id'],actor,evidence,row['id']))
         c.execute('UPDATE foods SET current_revision=? WHERE id=?',(expected_version+1,food))
         c.execute("INSERT INTO audit_events(actor_id,subject_id,operation,object_id,result) VALUES(?,?,'food:basis_confirm',?,'ok')",(actor,identity.subject,row['id']))
