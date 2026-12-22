@@ -184,6 +184,15 @@ class CatalogRepository:
             provided_values='nutrients' in changes
             values=changes.pop('nutrients',None)
             legacy=self._legacy_lineage(food)
+            if values is not None:
+                merged={k:dict(v) for k,v in old['nutrients'].items()}
+                for code,item in values.items():
+                    original=old['nutrients'].get(code,{})
+                    if 'legacy_exact' in item and item['legacy_exact']!=original.get('legacy_exact'):
+                        raise CatalogError('Read-only evidence')
+                    # Omitted fields are untouched; explicit status=missing removes a value.
+                    merged[code]={**item,'legacy_exact':original.get('legacy_exact')}
+                values=merged
             if values is not None and self._same_nutrients(values,old['nutrients']): values=None
             if values is not None and legacy: raise CatalogError('Individual nutrient review required')
             if legacy and (('basis' in changes and scaled(changes['basis'],positive=True,maximum='1000000')!=scaled(old['basis']['quantity'],positive=True,maximum='1000000')) or ('unit' in changes and changes['unit']!=old['basis']['unit'])):
@@ -192,7 +201,9 @@ class CatalogRepository:
                 raise CatalogError('Explicit nutrient values required for basis change')
             if values is None:
                 values=old['nutrients']
-            else: values=nutrients_complete(values)
+            else:
+                checked=nutrients_complete({k:{field:v for field,v in item.items() if field!='legacy_exact'} for k,item in values.items()})
+                values={k:{**item,'legacy_exact':values[k].get('legacy_exact')} for k,item in checked.items()}
             return self.revise_food.__wrapped__(self,food,expected_version,changes.pop('name',old['name']),values,**changes)
 
     @atomic
@@ -325,18 +336,42 @@ class CatalogRepository:
         raise CatalogError('not_found')
 
     def catalog_search(self, subject, query='', *, limit=50, favorites=False):
-        boolean(favorites)
-        if not isinstance(query,str) or not isinstance(limit,int) or isinstance(limit,bool) or not 1<=limit<=200: raise CatalogError('validation_error')
-        result=[];q=fold(query)
-        for row in self.get_connection().execute('SELECT id FROM foods ORDER BY id').fetchall():
-            try: item=self.catalog_get(subject,row['id'])
-            except ValueError: continue
-            if favorites and not item['personal']['favorite']: continue
-            terms=[item['name'],item['brand'] or '',*item['personal']['aliases']]
-            rank=0 if query==item['food_id'] else 1 if query and query==item['barcode'] else 2 if q in [fold(t) for t in terms] else 3
-            if not query or rank<3 or all(any(token in fold(t) for t in terms) for token in q.split()): result.append((rank,fold(item['name']),item['food_id'],item))
-        result.sort(key=lambda t:t[:3])
-        return dict(candidates=[r[3] for r in result[:limit]],count=len(result),has_more=len(result)>limit)
+        validate_request('search',dict(query=query,limit=limit,favorites=favorites))
+        c=self.get_connection()
+        q=fold(query)
+        def rank(food,barcode,name,brand,aliases):
+            terms=[fold(name),fold(brand or ''),*[fold(t) for t in json.loads(aliases or '[]')]]
+            if query==food:return 0
+            if query and query==barcode:return 1
+            if q in terms:return 2
+            if not query or all(any(token in term for term in terms) for token in q.split()):return 3
+            return 4
+        c.create_function('hn_rank',5,rank,deterministic=True)
+        c.create_function('hn_fold',1,fold,deterministic=True)
+        # Only authorized lightweight rows enter ranking. Details are loaded by get
+        # after an explicit selection, never N+1 for the entire catalog.
+        rows=c.execute("""WITH candidates AS (
+          SELECT f.id food_id,r.id revision_id,r.revision,r.name,r.brand,r.barcode,
+                 f.visibility,f.owner_subject_id,coalesce(p.favorite,0) favorite,
+                 hn_rank(f.id,r.barcode,r.name,r.brand,p.aliases_json) rank
+          FROM foods f JOIN food_revisions r ON r.food_id=f.id AND r.revision=f.current_revision
+          LEFT JOIN food_preferences p ON p.food_id=f.id AND p.subject_id=:subject
+          WHERE f.deleted_at IS NULL
+          AND EXISTS(SELECT 1 FROM subjects WHERE id=:subject AND status='bound')
+          AND (f.owner_subject_id=:subject OR f.visibility='public_import' OR
+               (f.visibility='shared' AND EXISTS(SELECT 1 FROM food_shares WHERE food_id=f.id AND subject_id=:subject)))
+          AND (:favorites=0 OR p.favorite=1))
+          SELECT *,count(*) OVER() total FROM candidates WHERE rank<4
+          ORDER BY rank,hn_fold(name),food_id LIMIT :limit""",
+          dict(subject=subject,favorites=int(favorites),limit=limit)).fetchall()
+        result=[]
+        for row in rows:
+            item={k:row[k] for k in ('food_id','revision_id','revision','name','brand','barcode','visibility')}
+            item['personal']={'favorite':bool(row['favorite'])}
+            if row['visibility']!='public_import':item['owner']={'subject_id':row['owner_subject_id'],'is_self':row['owner_subject_id']==subject}
+            result.append(item)
+        count=rows[0]['total'] if rows else 0
+        return dict(candidates=result,count=count,has_more=count>limit)
 
     @atomic
     def catalog_adopt_legacy(self, actor, food, evidence):

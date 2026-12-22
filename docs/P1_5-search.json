@@ -1,0 +1,510 @@
+{
+  "python": "3.14.4",
+  "results": [
+    {
+      "count": 75,
+      "implementation": "before",
+      "median_ms": 7.563,
+      "query": "",
+      "samples_ms": [
+        7.563,
+        10.564,
+        7.532
+      ],
+      "size": 100,
+      "sql": 1057,
+      "storage": "memory"
+    },
+    {
+      "count": 1,
+      "implementation": "before",
+      "median_ms": 8.071,
+      "query": "0000000000099",
+      "samples_ms": [
+        8.094,
+        8.071,
+        8.036
+      ],
+      "size": 100,
+      "sql": 1057,
+      "storage": "memory"
+    },
+    {
+      "count": 0,
+      "implementation": "before",
+      "median_ms": 8.04,
+      "query": "No matching name",
+      "samples_ms": [
+        8.04,
+        8.031,
+        13.183
+      ],
+      "size": 100,
+      "sql": 1057,
+      "storage": "memory"
+    },
+    {
+      "count": 75,
+      "implementation": "after",
+      "median_ms": 0.996,
+      "query": "",
+      "samples_ms": [
+        2.243,
+        0.996,
+        0.899
+      ],
+      "size": 100,
+      "sql": 1,
+      "storage": "memory"
+    },
+    {
+      "count": 1,
+      "implementation": "after",
+      "median_ms": 0.53,
+      "query": "0000000000099",
+      "samples_ms": [
+        0.55,
+        0.524,
+        0.53
+      ],
+      "size": 100,
+      "sql": 1,
+      "storage": "memory"
+    },
+    {
+      "count": 0,
+      "implementation": "after",
+      "median_ms": 0.518,
+      "query": "No matching name",
+      "samples_ms": [
+        0.518,
+        0.512,
+        0.576
+      ],
+      "size": 100,
+      "sql": 1,
+      "storage": "memory"
+    },
+    {
+      "count": 750,
+      "implementation": "before",
+      "median_ms": 70.202,
+      "query": "",
+      "samples_ms": [
+        78.555,
+        70.202,
+        69.936
+      ],
+      "size": 1000,
+      "sql": 9157,
+      "storage": "memory"
+    },
+    {
+      "count": 1,
+      "implementation": "before",
+      "median_ms": 75.685,
+      "query": "0000000000999",
+      "samples_ms": [
+        74.429,
+        75.685,
+        91.285
+      ],
+      "size": 1000,
+      "sql": 9157,
+      "storage": "memory"
+    },
+    {
+      "count": 0,
+      "implementation": "before",
+      "median_ms": 75.005,
+      "query": "No matching name",
+      "samples_ms": [
+        75.352,
+        74.831,
+        75.005
+      ],
+      "size": 1000,
+      "sql": 9157,
+      "storage": "memory"
+    },
+    {
+      "count": 750,
+      "implementation": "after",
+      "median_ms": 5.795,
+      "query": "",
+      "samples_ms": [
+        5.795,
+        5.791,
+        5.82
+      ],
+      "size": 1000,
+      "sql": 1,
+      "storage": "memory"
+    },
+    {
+      "count": 1,
+      "implementation": "after",
+      "median_ms": 3.512,
+      "query": "0000000000999",
+      "samples_ms": [
+        3.512,
+        3.502,
+        3.632
+      ],
+      "size": 1000,
+      "sql": 1,
+      "storage": "memory"
+    },
+    {
+      "count": 0,
+      "implementation": "after",
+      "median_ms": 3.553,
+      "query": "No matching name",
+      "samples_ms": [
+        3.561,
+        3.491,
+        3.553
+      ],
+      "size": 1000,
+      "sql": 1,
+      "storage": "memory"
+    },
+    {
+      "count": 2250,
+      "implementation": "before",
+      "median_ms": 218.16,
+      "query": "",
+      "samples_ms": [
+        231.369,
+        216.78,
+        218.16
+      ],
+      "size": 3000,
+      "sql": 27157,
+      "storage": "memory"
+    },
+    {
+      "count": 1,
+      "implementation": "before",
+      "median_ms": 223.421,
+      "query": "0000000002999",
+      "samples_ms": [
+        224.033,
+        223.421,
+        223.356
+      ],
+      "size": 3000,
+      "sql": 27157,
+      "storage": "memory"
+    },
+    {
+      "count": 0,
+      "implementation": "before",
+      "median_ms": 223.691,
+      "query": "No matching name",
+      "samples_ms": [
+        223.874,
+        223.691,
+        221.818
+      ],
+      "size": 3000,
+      "sql": 27157,
+      "storage": "memory"
+    },
+    {
+      "count": 2250,
+      "implementation": "after",
+      "median_ms": 18.26,
+      "query": "",
+      "samples_ms": [
+        18.345,
+        17.952,
+        18.26
+      ],
+      "size": 3000,
+      "sql": 1,
+      "storage": "memory"
+    },
+    {
+      "count": 1,
+      "implementation": "after",
+      "median_ms": 9.446,
+      "query": "0000000002999",
+      "samples_ms": [
+        10.006,
+        9.392,
+        9.446
+      ],
+      "size": 3000,
+      "sql": 1,
+      "storage": "memory"
+    },
+    {
+      "count": 0,
+      "implementation": "after",
+      "median_ms": 9.624,
+      "query": "No matching name",
+      "samples_ms": [
+        9.785,
+        9.579,
+        9.624
+      ],
+      "size": 3000,
+      "sql": 1,
+      "storage": "memory"
+    },
+    {
+      "count": 75,
+      "implementation": "before",
+      "median_ms": 20.243,
+      "query": "",
+      "samples_ms": [
+        24.288,
+        20.243,
+        18.07
+      ],
+      "size": 100,
+      "sql": 1057,
+      "storage": "file"
+    },
+    {
+      "count": 1,
+      "implementation": "before",
+      "median_ms": 17.473,
+      "query": "0000000000099",
+      "samples_ms": [
+        17.769,
+        17.473,
+        17.263
+      ],
+      "size": 100,
+      "sql": 1057,
+      "storage": "file"
+    },
+    {
+      "count": 0,
+      "implementation": "before",
+      "median_ms": 16.976,
+      "query": "No matching name",
+      "samples_ms": [
+        17.587,
+        16.976,
+        16.97
+      ],
+      "size": 100,
+      "sql": 1057,
+      "storage": "file"
+    },
+    {
+      "count": 75,
+      "implementation": "after",
+      "median_ms": 0.91,
+      "query": "",
+      "samples_ms": [
+        0.919,
+        0.909,
+        0.91
+      ],
+      "size": 100,
+      "sql": 1,
+      "storage": "file"
+    },
+    {
+      "count": 1,
+      "implementation": "after",
+      "median_ms": 0.553,
+      "query": "0000000000099",
+      "samples_ms": [
+        0.557,
+        0.553,
+        0.536
+      ],
+      "size": 100,
+      "sql": 1,
+      "storage": "file"
+    },
+    {
+      "count": 0,
+      "implementation": "after",
+      "median_ms": 0.53,
+      "query": "No matching name",
+      "samples_ms": [
+        0.53,
+        0.542,
+        0.525
+      ],
+      "size": 100,
+      "sql": 1,
+      "storage": "file"
+    },
+    {
+      "count": 750,
+      "implementation": "before",
+      "median_ms": 159.243,
+      "query": "",
+      "samples_ms": [
+        150.695,
+        186.27,
+        159.243
+      ],
+      "size": 1000,
+      "sql": 9157,
+      "storage": "file"
+    },
+    {
+      "count": 1,
+      "implementation": "before",
+      "median_ms": 156.367,
+      "query": "0000000000999",
+      "samples_ms": [
+        156.073,
+        156.367,
+        161.027
+      ],
+      "size": 1000,
+      "sql": 9157,
+      "storage": "file"
+    },
+    {
+      "count": 0,
+      "implementation": "before",
+      "median_ms": 157.386,
+      "query": "No matching name",
+      "samples_ms": [
+        157.386,
+        157.083,
+        158.243
+      ],
+      "size": 1000,
+      "sql": 9157,
+      "storage": "file"
+    },
+    {
+      "count": 750,
+      "implementation": "after",
+      "median_ms": 5.805,
+      "query": "",
+      "samples_ms": [
+        5.805,
+        5.843,
+        5.796
+      ],
+      "size": 1000,
+      "sql": 1,
+      "storage": "file"
+    },
+    {
+      "count": 1,
+      "implementation": "after",
+      "median_ms": 3.42,
+      "query": "0000000000999",
+      "samples_ms": [
+        3.423,
+        3.264,
+        3.42
+      ],
+      "size": 1000,
+      "sql": 1,
+      "storage": "file"
+    },
+    {
+      "count": 0,
+      "implementation": "after",
+      "median_ms": 3.388,
+      "query": "No matching name",
+      "samples_ms": [
+        3.388,
+        3.388,
+        3.4
+      ],
+      "size": 1000,
+      "sql": 1,
+      "storage": "file"
+    },
+    {
+      "count": 2250,
+      "implementation": "before",
+      "median_ms": 463.054,
+      "query": "",
+      "samples_ms": [
+        463.505,
+        450.548,
+        463.054
+      ],
+      "size": 3000,
+      "sql": 27157,
+      "storage": "file"
+    },
+    {
+      "count": 1,
+      "implementation": "before",
+      "median_ms": 461.749,
+      "query": "0000000002999",
+      "samples_ms": [
+        466.461,
+        461.749,
+        460.727
+      ],
+      "size": 3000,
+      "sql": 27157,
+      "storage": "file"
+    },
+    {
+      "count": 0,
+      "implementation": "before",
+      "median_ms": 462.797,
+      "query": "No matching name",
+      "samples_ms": [
+        462.797,
+        465.251,
+        462.35
+      ],
+      "size": 3000,
+      "sql": 27157,
+      "storage": "file"
+    },
+    {
+      "count": 2250,
+      "implementation": "after",
+      "median_ms": 16.454,
+      "query": "",
+      "samples_ms": [
+        16.454,
+        16.73,
+        16.434
+      ],
+      "size": 3000,
+      "sql": 1,
+      "storage": "file"
+    },
+    {
+      "count": 1,
+      "implementation": "after",
+      "median_ms": 9.581,
+      "query": "0000000002999",
+      "samples_ms": [
+        9.561,
+        9.663,
+        9.581
+      ],
+      "size": 3000,
+      "sql": 1,
+      "storage": "file"
+    },
+    {
+      "count": 0,
+      "implementation": "after",
+      "median_ms": 9.721,
+      "query": "No matching name",
+      "samples_ms": [
+        9.726,
+        9.657,
+        9.721
+      ],
+      "size": 3000,
+      "sql": 1,
+      "storage": "file"
+    }
+  ],
+  "sqlite": "3.46.1"
+}
