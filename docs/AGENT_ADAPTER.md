@@ -111,3 +111,6 @@ exakt diese Revisionen; neue/geänderte Kandidaten führen erneut zu needs_selec
 Ein eindeutiger exakter vorhandener Treffer wird weiterhin wiederverwendet,
 nicht über diese Liste dupliziert. Neue Entscheidung = neue Schritt-Intention/
 command_id; identische Retries behalten identische Kandidatenentscheidung.
+Ensure-/Add-Portion-Receipt-Replay prüft zusätzlich aktuelle Food-Sichtbarkeit.
+Nach Share-Widerruf kann deshalb selbst ein identischer früher erfolgreicher
+Auftrag not_found liefern; dies ist kein leerer Katalog und kein Anlageauftrag.

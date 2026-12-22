@@ -154,7 +154,14 @@ class Application:
                         receipt=c.execute('SELECT * FROM command_receipts WHERE actor_id=? AND operation=? AND idempotency_key=?',(actor,operation,key)).fetchone()
                         if receipt:
                             if receipt['canonical_request_id']!=digest:raise CatalogError('conflict')
-                            return json.loads(receipt['result_reference'])
+                            saved=json.loads(receipt['result_reference'])
+                            # Scopes alone do not retain access after a food-share
+                            # revoke. Revalidate every private object in new receipts.
+                            if operation=='foods/ensure':
+                                foods=[saved['food']] if 'food' in saved else saved.get('candidates',[])
+                                for food in foods:db.catalog_get(subject,food['food_id'],food['revision_id'])
+                            if operation=='foods/add_portion':db.catalog_get(subject,args.get('food_id',args.get('food')))
+                            return saved
                         result=wire(dispatch(args))
                         c.execute('INSERT INTO command_receipts(actor_id,operation,idempotency_key,canonical_request_id,result_reference) VALUES(?,?,?,?,?)',(actor,operation,key,digest,canonical(result)))
                         return result
