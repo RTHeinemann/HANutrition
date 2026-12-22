@@ -56,7 +56,8 @@ class Application:
                                 effective.add(OPERATIONS[gate])
                             except AccessDenied:pass
                     allowed=sorted(op for op,gate in (READS|WRITES).items() if OPERATIONS[gate] in effective and (op!='diary/confirm_delete' or identity.kind=='human' and identity.subject==target))
-                    return dict(api_version='1',request_id=request_id,calculation_version='1',data=dict(subject=identity.subject,identity_kind=identity.kind,scopes=sorted(effective),operations=allowed,supported_operations=sorted(READS.keys()|WRITES.keys()),timezone=hass.config.time_zone))
+                    data=dict(subject=identity.subject,identity_kind=identity.kind,scopes=sorted(effective),operations=allowed,supported_operations=sorted(READS.keys()|WRITES.keys()),timezone=hass.config.time_zone)
+                    return dict(api_version='1',request_id=request_id,calculation_version='1',data_revision=hashlib.sha256(canonical(data).encode()).hexdigest(),data=data)
                 gate=(READS|WRITES)[operation]
                 await rt.authorizer.authorize(hass,actor,subject,gate)
                 if operation in {'diary/delete_proposal','diary/confirm_delete'}:
@@ -68,6 +69,8 @@ class Application:
                     def authorized():
                         identity=db.identity(actor);scope=OPERATIONS[gate]
                         if not identity or not identity.enabled or scope not in identity.scopes or not (identity.kind=='human' and identity.subject==subject or db.allows(actor,subject,scope,datetime.now(timezone.utc))):raise AccessDenied()
+                        if operation in {'diary/delete_proposal','diary/confirm_delete'}:
+                            if 'diary:read' not in identity.scopes or not (identity.kind=='human' and identity.subject==subject or db.allows(actor,subject,'diary:read',datetime.now(timezone.utc))):raise AccessDenied()
                         return identity
                     def validate_args(args):
                         if operation.startswith('foods/'):
@@ -100,7 +103,10 @@ class Application:
                         if op in {'create_entry','update_entry'}:return db.diary_write(subject,actor,op,args,hass.config.time_zone)
                         if op=='delete_proposal':return db.diary_delete_proposal(subject,actor,**args)
                         if op=='confirm_delete':return db.diary_confirm_delete(subject,actor,**args)
-                        return getattr(db,'diary_'+op)(subject,**args)
+                        result=getattr(db,'diary_'+op)(subject,**args)
+                        if op in {'list','day_summary'}:result['timezone']=hass.config.time_zone
+                        if op=='list':result.update(start_date=args['start_date'],end_date_exclusive=args['end_date_exclusive'])
+                        return result
                     if operation in READS:
                         authorized()
                         args=dict(payload)
@@ -140,7 +146,9 @@ class Application:
                         c.execute('INSERT INTO command_receipts(actor_id,operation,idempotency_key,canonical_request_id,result_reference) VALUES(?,?,?,?,?)',(actor,operation,key,digest,canonical(result)))
                         return result
                 result=wire(await rt.worker(work))
-                return dict(api_version='1',request_id=request_id,calculation_version='1',data_revision=result.get('data_revision',hashlib.sha256(canonical(result).encode()).hexdigest()) if isinstance(result,dict) else hashlib.sha256(canonical(result).encode()).hexdigest(),data=result)
+                response=dict(api_version='1',request_id=request_id,calculation_version='1',data_revision=result.get('data_revision',hashlib.sha256(canonical(result).encode()).hexdigest()) if isinstance(result,dict) else hashlib.sha256(canonical(result).encode()).hexdigest(),data=result)
+                if isinstance(result,dict) and 'next_cursor' in result:response['next_cursor']=result['next_cursor']
+                return response
             except AccessDenied:
                 return dict(api_version='1',request_id=request_id,error={'code':'forbidden'})
             except (CatalogError,ValueError) as error:
