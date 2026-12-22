@@ -91,3 +91,14 @@ müssen dies mit synthetischen Konten Ende-zu-Ende prüfen. Ein gemeinsamer MCP-
 macht den Chatnutzer nicht automatisch zum authentifizierten HA-Actor. Keine
 Delegation anhand frei gelieferter subject/user_id akzeptieren. Test fehlender
 Identität und fehlender Grants zwingend vor Agenten-Zwischenabnahme.
+
+## Implementierter P1.5-Stand
+
+Der historische Zielvertrag oben bleibt als Designhistorie erhalten. P1.5
+implementiert den freigegebenen lokalen Schnitt einschließlich Food-Create/Update,
+Portionsauflösung, Diary-Read/Create/Update/Summary und Proposal/Confirm.
+Exakte Operationen, Payload-/Rechtegrenzen, Cursor, Idempotenz, datenschutzbedingt
+auf Metadaten begrenzte Action und tatsächlich geprüfte Transporte:
+[P1.5-Nachweis](P1_5.md). `foods/create` liefert `[food_id, revision_id]`, Diary-Writes
+Objektreferenzen mit Revision. Cursor stehen auf Envelope-Ebene und kompatibel
+zusätzlich in `data.next_cursor`. Neue persönliche Flows verwenden keine Legacy-Actions.
