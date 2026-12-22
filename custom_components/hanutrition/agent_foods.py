@@ -86,14 +86,18 @@ def ensure(db,subject,payload,before_create=None):
         if not (same_code or possible_brand and (same_name or similar or row['food_id'] in matches)):continue
         food=db.catalog_get(subject,row['food_id'],row['revision_id']);differences=[]
         if barcode and food.get('barcode') and barcode!=food['barcode']:differences.append('barcode_conflict')
+        # A barcode is strong evidence, not permission to ignore an explicit maker conflict.
+        if same_code and brand and key(food.get('brand')) and brand!=key(food['brand']):differences.append('brand_conflict')
         _,existing=provenance(food['provenance']) if food['provenance']=='manual' or food['provenance'].startswith('{') else (None,{})
         norm=lambda value:{k:numeric(v) if k in {'diameter_cm','product_quantity'} else key(v) for k,v in value.items()}
         if norm(requested)!=norm(existing) and (requested or existing):differences.append('variant_conflict_or_unknown')
         for proposed in payload.get('portions',[]):
-            for portion in food['portions']:
-                if key(proposed['label'])==key(portion['label']) and (numeric(proposed['quantity'])!=numeric(portion['quantity']) or proposed['unit']!=portion['unit']):differences.append('product_portion_conflict')
+            for source,portions in (('product',food['portions']),('personal',food['personal']['portions'])):
+                for portion in portions:
+                    if source=='personal' and not portion['selectable']:continue
+                    if key(proposed['label'])==key(portion['label']) and (numeric(proposed['quantity'])!=numeric(portion['quantity']) or proposed['unit']!=portion['unit']):differences.append(source+'_portion_conflict')
         alias=any(key(a)==name for a in food['personal']['aliases'])
-        candidate={**row,'variant':existing,'requested_variant':requested,'product_portions':food['portions'],'requested_portions':payload.get('portions',[]),'matched_queries':sorted(matches.get(row['food_id'],[])),'differences':sorted(set(differences))}
+        candidate={**row,'requested_identity':dict(name=payload['name'],brand=meta.get('brand'),barcode=barcode),'variant':existing,'requested_variant':requested,'product_portions':food['portions'],'personal_portions':food['personal']['portions'],'requested_portions':payload.get('portions',[]),'matched_queries':sorted(matches.get(row['food_id'],[])),'differences':sorted(set(differences))}
         candidates.append(candidate)
         if not differences and (same_code or same_brand and (same_name or alias)):exact.append(candidate)
         if same_code:barcode_exact.append(candidate)
