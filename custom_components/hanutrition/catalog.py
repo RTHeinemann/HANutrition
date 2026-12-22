@@ -408,7 +408,7 @@ class CatalogRepository:
                 if (not brand or key(item.get('brand'))==brand) and item['food_id'] not in {x['food_id'] for x in candidates}:candidates.append(item)
             if not page['has_more']:break
             offset+=200
-        if len(exact)==1 and len(candidates)==1:
+        if len(exact)==1:
             return dict(status='reused',food=self.catalog_get(subject,exact[0]['food_id'],exact[0]['revision_id']))
         if candidates:return dict(status='needs_selection',candidates=candidates)
         food,revision=self.catalog_create.__wrapped__(self,subject,**payload)
