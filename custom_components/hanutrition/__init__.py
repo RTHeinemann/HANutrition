@@ -17,6 +17,16 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     state = hass.data.setdefault(DOMAIN, {})
     state.setdefault("lifecycle_lock", asyncio.Lock())
     register_services(hass)
+    if getattr(hass,'http',None) and 'v1_registered' not in state:
+        from .api import register_api
+        await register_api(hass)
+        state['v1_registered']=True
+    if getattr(hass,'http',None) and 'panel_registered' not in state:
+        from homeassistant.setup import async_setup_component
+        if await async_setup_component(hass,'frontend',{}) and await async_setup_component(hass,'panel_custom',{}):
+            from .api import register_panel
+            await register_panel(hass)
+            state['panel_registered']=True
     if "stop_unsub" not in state:
         async def shutdown(event):
             async with state["lifecycle_lock"]:

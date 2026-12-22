@@ -32,3 +32,5 @@ test-results.xml
 *.db-journal
 .hanutrition-recovery-*/
 *.backup-*
+
+.ha-p15-test/
