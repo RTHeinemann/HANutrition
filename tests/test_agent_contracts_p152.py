@@ -31,3 +31,13 @@ def test_mcp_tool_documents_required_payload_and_permissions(name):
     description = ast.get_docstring(functions[name])
     assert description, f'{name} exposes an opaque payload without an LLM-facing contract'
     assert all(field in description for field in TOOLS[name]), description
+
+
+@pytest.mark.parametrize('name', ['nutrition_create_food', 'nutrition_capture_meal'])
+def test_mcp_nutrient_contract_states_reference_basis(name):
+    source = Path(__file__).parents[1] / 'agent_adapter/hanutrition_agent/server.py'
+    function = next(node for node in ast.parse(source.read_text()).body
+                    if isinstance(node, ast.AsyncFunctionDef) and node.name == name)
+    description = ast.get_docstring(function)
+    assert 'per spec.basis' in description
+    assert 'basis=400' in description
