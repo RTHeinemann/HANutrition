@@ -114,3 +114,41 @@ command_id; identische Retries behalten identische Kandidatenentscheidung.
 Ensure-/Add-Portion-Receipt-Replay prüft zusätzlich aktuelle Food-Sichtbarkeit.
 Nach Share-Widerruf kann deshalb selbst ein identischer früher erfolgreicher
 Auftrag not_found liefern; dies ist kein leerer Katalog und kein Anlageauftrag.
+
+## Konkretes OpenClaw-Beispiel (NICHT angewendet)
+Nach offizieller Dokumentation:
+https://docs.openclaw.ai/tools/mcp und
+https://docs.openclaw.ai/cli/mcp/transports
+
+Owner: **Settings → MCP → Add server → Stdio**. Als command den absoluten
+Pfad `<eigene-adapter-venv>/bin/hanutrition-agent` angeben. Erweiterte Umgebung
+im dortigen Configeditor konfigurieren; vorhandene Einträge zusammenführen,
+nicht gesamte Konfiguration ersetzen. Beispiel absichtlich deaktiviert:
+
+```json
+{
+  "mcp": {
+    "servers": {
+      "hanutrition-agent": {
+        "enabled": false,
+        "command": "/ABSOLUT/ADAPTER-VENV/bin/hanutrition-agent",
+        "cwd": "/ABSOLUT/HANutrition",
+        "env": {
+          "HN_HA_URL": "https://ha.example.invalid",
+          "HN_HA_TOKEN": "${HANUTRITION_AGENT_TOKEN}",
+          "HN_SUBJECTS": "AUTORISIERTES-SUBJECT",
+          "HN_FOOD_WRITES": "false",
+          "HN_DIARY_WRITES": "false"
+        }
+      }
+    }
+  }
+}
+```
+
+Token aus sicherer Gateway-Prozessumgebung/Secret-Verwaltung beziehen, keinen
+Literalwert in Config/Git. Erst nach Freigabe und expliziter HA-Provisionierung
+aktivieren und separat mit `openclaw mcp doctor hanutrition-agent --probe` prüfen.
+Probe beweist Werkzeugverbindung, keine fachlichen Schreibrechte. Danach gezielt
+Food-/Diary-Schalter und jeweilige Grants freigeben. Kein Probe/Setup wurde hier
+an einer bestehenden OpenClaw-/PROD-Installation ausgeführt.
