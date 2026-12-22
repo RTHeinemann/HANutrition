@@ -382,39 +382,8 @@ class CatalogRepository:
     @atomic
     def catalog_ensure(self,subject,**payload):
         """Called only in application BEGIN IMMEDIATE; exhaustive visible recheck."""
-        validate_request('ensure',payload)
-        rejected=payload.pop('rejected_candidates',{})
-        import re
-        key=lambda value: re.sub(r'[^a-z0-9]+',' ',fold(value or '')).strip()
-        name=key(payload['name']);metadata=payload.get('metadata') or {}
-        brand=key(metadata.get('brand'));barcode=metadata.get('barcode')
-        candidates=[];exact=[];offset=0
-        while True:
-            page=self.catalog_search(subject,'',limit=200,offset=offset)
-            for item in page['candidates']:
-                same_brand=not brand or key(item.get('brand'))==brand
-                same_name=key(item['name'])==name
-                same_code=bool(barcode and item.get('barcode')==barcode)
-                similar=bool(set(name.split()) & {t for t in key(item['name']).split() if len(t)>2})
-                if same_code or same_brand and (same_name or similar):
-                    candidates.append(item)
-                    if same_code or same_name and same_brand:exact.append(item)
-            if not page['has_more']:break
-            offset+=200
-        # Alias searches are also complete, never interpret errors as empty.
-        offset=0
-        while True:
-            page=self.catalog_search(subject,payload['name'],limit=200,offset=offset)
-            for item in page['candidates']:
-                if (not brand or key(item.get('brand'))==brand) and item['food_id'] not in {x['food_id'] for x in candidates}:candidates.append(item)
-            if not page['has_more']:break
-            offset+=200
-        if len(exact)==1:
-            return dict(status='reused',food=self.catalog_get(subject,exact[0]['food_id'],exact[0]['revision_id']))
-        candidates=[item for item in candidates if rejected.get(item['food_id'])!=item['revision_id']]
-        if candidates:return dict(status='needs_selection',candidates=candidates)
-        food,revision=self.catalog_create.__wrapped__(self,subject,**payload)
-        return dict(status='created',food=self.catalog_get(subject,food,revision))
+        from .agent_foods import ensure
+        return ensure(self,subject,payload)
 
     @atomic
     def catalog_add_portion(self,subject,food,portion):

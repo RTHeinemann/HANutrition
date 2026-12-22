@@ -15,7 +15,7 @@ class Client:
         self.token=token;self.subjects=frozenset(subjects);self.food_writes=food_writes;self.diary_writes=diary_writes
 
     async def request(self,subject,operation,payload):
-        if subject not in self.subjects or not (operation in READS or self.food_writes and operation in FOOD_WRITES or self.diary_writes and operation in DIARY_WRITES):return {'error':{'code':'forbidden'}}
+        if subject not in self.subjects or not (operation in READS or operation=='foods/capture_plan' and (self.food_writes or self.diary_writes) or self.food_writes and operation in FOOD_WRITES or self.diary_writes and operation in DIARY_WRITES):return {'error':{'code':'forbidden'}}
         from websockets.asyncio.client import connect
         from websockets.exceptions import WebSocketException
         try:

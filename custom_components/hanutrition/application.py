@@ -10,8 +10,8 @@ from .diary import canonical
 from .persistence import uid
 from .storage import transaction
 
-READS={'diary/pending_deletions':'diary_delete','foods/search':'foods_read','foods/get':'foods_read','foods/portion_quantity':'foods_read','diary/list':'diary_list','diary/get_entry':'diary_list','diary/day_summary':'diary_list'}
-WRITES={'foods/ensure':'foods_write','foods/add_portion':'foods_write','diary/reject_delete':'diary_delete','foods/create':'foods_write','foods/update':'foods_write','foods/preferences':'foods_write','diary/create_entry':'log_meal','diary/update_entry':'log_meal','diary/delete_proposal':'diary_delete','diary/confirm_delete':'diary_delete'}
+READS={'foods/capture_lookup':'foods_read','diary/pending_deletions':'diary_delete','foods/search':'foods_read','foods/get':'foods_read','foods/portion_quantity':'foods_read','diary/list':'diary_list','diary/get_entry':'diary_list','diary/day_summary':'diary_list'}
+WRITES={'foods/capture_plan':'foods_read','foods/ensure':'foods_write','foods/add_portion':'foods_write','diary/reject_delete':'diary_delete','foods/create':'foods_write','foods/update':'foods_write','foods/preferences':'foods_write','diary/create_entry':'log_meal','diary/update_entry':'log_meal','diary/delete_proposal':'diary_delete','diary/confirm_delete':'diary_delete'}
 
 
 def wire(value):
@@ -36,6 +36,8 @@ class Application:
     def __init__(self,runtime):self.runtime=runtime
 
     async def execute(self,hass,context,subject,operation,**payload):
+        if operation=='foods/search' and set(payload)=={'capture_lookup'} and isinstance(payload['capture_lookup'],dict):
+            return await self.execute(hass,context,subject,'foods/capture_lookup',**payload['capture_lookup'])
         rt=self.runtime;actor=getattr(context,'user_id',None)
         async with rt.lock:
             request_id=uid()
@@ -55,7 +57,7 @@ class Application:
                                 await rt.authorizer.authorize(hass,actor,target,gate)
                                 effective.add(OPERATIONS[gate])
                             except AccessDenied:pass
-                    allowed=sorted(op for op,gate in (READS|WRITES).items() if OPERATIONS[gate] in effective and (op not in {'foods/ensure','foods/add_portion'} or 'foods:read' in effective) and (op not in {'diary/delete_proposal','diary/confirm_delete','diary/reject_delete','diary/pending_deletions'} or 'diary:read' in effective) and (op not in {'diary/confirm_delete','diary/reject_delete','diary/pending_deletions'} or identity.kind=='human'))
+                    allowed=sorted(op for op,gate in (READS|WRITES).items() if OPERATIONS[gate] in effective and (op!='foods/capture_plan' or bool({'foods:write','diary:write'}&effective)) and (op not in {'foods/ensure','foods/add_portion'} or 'foods:read' in effective) and (op not in {'diary/delete_proposal','diary/confirm_delete','diary/reject_delete','diary/pending_deletions'} or 'diary:read' in effective) and (op not in {'diary/confirm_delete','diary/reject_delete','diary/pending_deletions'} or identity.kind=='human'))
                     data=dict(subject=identity.subject,identity_kind=identity.kind,scopes=sorted(effective),operations=allowed,supported_operations=sorted(READS.keys()|WRITES.keys()),timezone=hass.config.time_zone)
                     return dict(api_version='1',request_id=request_id,calculation_version='1',data_revision=hashlib.sha256(canonical(data).encode()).hexdigest(),data=data)
                 gate=(READS|WRITES)[operation]
@@ -70,6 +72,16 @@ class Application:
                     # HANutrition identity/scope/grant checks under BEGIN IMMEDIATE.
                     await rt.authorizer.authorize(hass,requester,subject,'diary_list')
                     await rt.authorizer.authorize(hass,requester,subject,'diary_delete')
+                can_create=False
+                if operation=='foods/capture_plan':
+                    try:
+                        await rt.authorizer.authorize(hass,actor,subject,'foods_write');can_create=True
+                    except AccessDenied:pass
+                    can_book=False
+                    try:
+                        await rt.authorizer.authorize(hass,actor,subject,'log_meal');can_book=True
+                    except AccessDenied:pass
+                    if not can_create and not can_book:raise AccessDenied()
                 # Authorization immediately precedes queued work and is rechecked in
                 # the BEGIN IMMEDIATE transaction, including receipt replays.
                 def work():
@@ -81,8 +93,12 @@ class Application:
                         if operation in {'diary/delete_proposal','diary/confirm_delete','diary/reject_delete','diary/pending_deletions'}:
                             if 'diary:read' not in identity.scopes or not (identity.kind=='human' and identity.subject==subject or db.allows(actor,subject,'diary:read',datetime.now(timezone.utc))):raise AccessDenied()
                         if operation in {'foods/ensure','foods/add_portion'} and ('foods:read' not in identity.scopes or not (identity.kind=='human' and identity.subject==subject or db.allows(actor,subject,'foods:read',datetime.now(timezone.utc)))):raise AccessDenied()
+                        if operation=='foods/capture_plan' and not any(scope in identity.scopes and (identity.kind=='human' and identity.subject==subject or db.allows(actor,subject,scope,datetime.now(timezone.utc))) for scope in ('foods:write','diary:write')):raise AccessDenied()
                         return identity
                     def validate_args(args):
+                        if operation in {'foods/capture_plan','foods/capture_lookup'}:
+                            from .agent_foods import validate_plan
+                            validate_plan(args,operation=='foods/capture_lookup');return
                         if operation.startswith('foods/'):
                             op=operation.split('/')[1];args=dict(args)
                             require(not ('food_id' in args and 'food' in args))
@@ -104,6 +120,21 @@ class Application:
                             require(required<=set(args) and set(args)<=required|optional)
                     def dispatch(args):
                         validate_args(args)
+                        if operation=='foods/capture_lookup':
+                            query=dict(args);key=query.pop('idempotency_key');query.pop('allow_create')
+                            digest=hashlib.sha256(canonical(dict(subject=subject,payload=normalized_payload(query))).encode()).hexdigest()
+                            receipt=c.execute('SELECT * FROM command_receipts WHERE actor_id=? AND operation=? AND idempotency_key=?',(actor,'foods/capture_plan',key)).fetchone()
+                            if not receipt:return dict(plan=None)
+                            if receipt['canonical_request_id']!=digest:raise CatalogError('conflict')
+                            saved=json.loads(receipt['result_reference'])
+                            for food in ([saved['food']] if 'food' in saved else saved.get('candidates',[])):db.catalog_get(subject,food['food_id'],food['revision_id'])
+                            return dict(plan=saved)
+                        if operation=='foods/capture_plan':
+                            from .agent_foods import build_plan
+                            def allow_create():
+                                identity=db.identity(actor)
+                                if not args['allow_create'] or not can_create or not identity or not identity.enabled or 'foods:write' not in identity.scopes or not (identity.kind=='human' and identity.subject==subject or db.allows(actor,subject,'foods:write',datetime.now(timezone.utc))):raise AccessDenied()
+                            return build_plan(db,subject,args,allow_create)
                         if operation.startswith('foods/'):
                             op=operation.split('/')[1];args=dict(args)
                             if 'food_id' in args:args['food']=args.pop('food_id')
@@ -148,7 +179,7 @@ class Application:
                         return result
                     args=dict(payload);key=args.pop('idempotency_key',None);text(key);require(len(key)<=200)
                     validate_args(args)
-                    digest=hashlib.sha256(canonical(dict(subject=subject,payload=normalized_payload(args))).encode()).hexdigest()
+                    digest=hashlib.sha256(canonical(dict(subject=subject,payload=normalized_payload({k:v for k,v in args.items() if operation!='foods/capture_plan' or k!='allow_create'}))).encode()).hexdigest()
                     with transaction(c):
                         authorized()
                         receipt=c.execute('SELECT * FROM command_receipts WHERE actor_id=? AND operation=? AND idempotency_key=?',(actor,operation,key)).fetchone()
@@ -157,7 +188,7 @@ class Application:
                             saved=json.loads(receipt['result_reference'])
                             # Scopes alone do not retain access after a food-share
                             # revoke. Revalidate every private object in new receipts.
-                            if operation=='foods/ensure':
+                            if operation in {'foods/ensure','foods/capture_plan'}:
                                 foods=[saved['food']] if 'food' in saved else saved.get('candidates',[])
                                 for food in foods:db.catalog_get(subject,food['food_id'],food['revision_id'])
                             if operation=='foods/add_portion':db.catalog_get(subject,args.get('food_id',args.get('food')))
