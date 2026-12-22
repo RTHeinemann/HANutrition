@@ -11,7 +11,7 @@ from .persistence import uid
 from .storage import transaction
 
 READS={'diary/pending_deletions':'diary_delete','foods/search':'foods_read','foods/get':'foods_read','foods/portion_quantity':'foods_read','diary/list':'diary_list','diary/get_entry':'diary_list','diary/day_summary':'diary_list'}
-WRITES={'diary/reject_delete':'diary_delete','foods/create':'foods_write','foods/update':'foods_write','foods/preferences':'foods_write','diary/create_entry':'log_meal','diary/update_entry':'log_meal','diary/delete_proposal':'diary_delete','diary/confirm_delete':'diary_delete'}
+WRITES={'foods/ensure':'foods_write','foods/add_portion':'foods_write','diary/reject_delete':'diary_delete','foods/create':'foods_write','foods/update':'foods_write','foods/preferences':'foods_write','diary/create_entry':'log_meal','diary/update_entry':'log_meal','diary/delete_proposal':'diary_delete','diary/confirm_delete':'diary_delete'}
 
 
 def wire(value):
@@ -55,13 +55,15 @@ class Application:
                                 await rt.authorizer.authorize(hass,actor,target,gate)
                                 effective.add(OPERATIONS[gate])
                             except AccessDenied:pass
-                    allowed=sorted(op for op,gate in (READS|WRITES).items() if OPERATIONS[gate] in effective and (op not in {'diary/delete_proposal','diary/confirm_delete','diary/reject_delete','diary/pending_deletions'} or 'diary:read' in effective) and (op not in {'diary/confirm_delete','diary/reject_delete','diary/pending_deletions'} or identity.kind=='human'))
+                    allowed=sorted(op for op,gate in (READS|WRITES).items() if OPERATIONS[gate] in effective and (op not in {'foods/ensure','foods/add_portion'} or 'foods:read' in effective) and (op not in {'diary/delete_proposal','diary/confirm_delete','diary/reject_delete','diary/pending_deletions'} or 'diary:read' in effective) and (op not in {'diary/confirm_delete','diary/reject_delete','diary/pending_deletions'} or identity.kind=='human'))
                     data=dict(subject=identity.subject,identity_kind=identity.kind,scopes=sorted(effective),operations=allowed,supported_operations=sorted(READS.keys()|WRITES.keys()),timezone=hass.config.time_zone)
                     return dict(api_version='1',request_id=request_id,calculation_version='1',data_revision=hashlib.sha256(canonical(data).encode()).hexdigest(),data=data)
                 gate=(READS|WRITES)[operation]
                 await rt.authorizer.authorize(hass,actor,subject,gate)
                 if operation in {'diary/delete_proposal','diary/confirm_delete','diary/reject_delete','diary/pending_deletions'}:
                     await rt.authorizer.authorize(hass,actor,subject,'diary_list')
+                if operation in {'foods/ensure','foods/add_portion'}:
+                    await rt.authorizer.authorize(hass,actor,subject,'foods_read')
                 if operation=='diary/confirm_delete':
                     requester=await rt.worker(rt.db.diary_proposal_requester,subject,payload.get('proposal_id'))
                     # HA access stays on the event loop. Repository repeats all
@@ -78,6 +80,7 @@ class Application:
                         if not identity or not identity.enabled or scope not in identity.scopes or not (identity.kind=='human' and identity.subject==subject or db.allows(actor,subject,scope,datetime.now(timezone.utc))):raise AccessDenied()
                         if operation in {'diary/delete_proposal','diary/confirm_delete','diary/reject_delete','diary/pending_deletions'}:
                             if 'diary:read' not in identity.scopes or not (identity.kind=='human' and identity.subject==subject or db.allows(actor,subject,'diary:read',datetime.now(timezone.utc))):raise AccessDenied()
+                        if operation in {'foods/ensure','foods/add_portion'} and ('foods:read' not in identity.scopes or not (identity.kind=='human' and identity.subject==subject or db.allows(actor,subject,'foods:read',datetime.now(timezone.utc)))):raise AccessDenied()
                         return identity
                     def validate_args(args):
                         if operation.startswith('foods/'):

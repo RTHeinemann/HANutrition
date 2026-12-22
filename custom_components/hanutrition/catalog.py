@@ -380,6 +380,53 @@ class CatalogRepository:
         return dict(candidates=result,count=count,has_more=count>offset+limit)
 
     @atomic
+    def catalog_ensure(self,subject,**payload):
+        """Called only in application BEGIN IMMEDIATE; exhaustive visible recheck."""
+        validate_request('ensure',payload)
+        import re
+        key=lambda value: re.sub(r'[^a-z0-9]+',' ',fold(value or '')).strip()
+        name=key(payload['name']);metadata=payload.get('metadata') or {}
+        brand=key(metadata.get('brand'));barcode=metadata.get('barcode')
+        candidates=[];exact=[];offset=0
+        while True:
+            page=self.catalog_search(subject,'',limit=200,offset=offset)
+            for item in page['candidates']:
+                same_brand=not brand or key(item.get('brand'))==brand
+                same_name=key(item['name'])==name
+                same_code=bool(barcode and item.get('barcode')==barcode)
+                similar=bool(set(name.split()) & {t for t in key(item['name']).split() if len(t)>2})
+                if same_code or same_brand and (same_name or similar):
+                    candidates.append(item)
+                    if same_code or same_name and same_brand:exact.append(item)
+            if not page['has_more']:break
+            offset+=200
+        # Alias searches are also complete, never interpret errors as empty.
+        offset=0
+        while True:
+            page=self.catalog_search(subject,payload['name'],limit=200,offset=offset)
+            for item in page['candidates']:
+                if (not brand or key(item.get('brand'))==brand) and item['food_id'] not in {x['food_id'] for x in candidates}:candidates.append(item)
+            if not page['has_more']:break
+            offset+=200
+        if len(exact)==1 and len(candidates)==1:
+            return dict(status='reused',food=self.catalog_get(subject,exact[0]['food_id'],exact[0]['revision_id']))
+        if candidates:return dict(status='needs_selection',candidates=candidates)
+        food,revision=self.catalog_create.__wrapped__(self,subject,**payload)
+        return dict(status='created',food=self.catalog_get(subject,food,revision))
+
+    @atomic
+    def catalog_add_portion(self,subject,food,portion):
+        validate_request('add_portion',dict(food=food,portion=portion))
+        current=self.catalog_get(subject,food)
+        existing=[p for p in current['personal']['portions'] if p['selectable']]
+        for item in [*current['portions'],*existing]:
+            if all(str(item[k])==str(portion[k]) for k in ('label','unit')) and numeric(item['quantity'])==numeric(portion['quantity']):return dict(portion=item,food_revision=current['revision_id'])
+        fields=('id','label','quantity','unit','conversion_source')
+        self.catalog_preferences.__wrapped__(self,subject,food,portions=[{k:p[k] for k in fields} for p in existing]+[portion])
+        updated=self.catalog_get(subject,food)
+        return dict(portion=updated['personal']['portions'][-1],food_revision=current['revision_id'])
+
+    @atomic
     def catalog_adopt_legacy(self, actor, food, evidence):
         """Trusted explicit single-item adoption; not exposed as a payload operation.
 
@@ -426,6 +473,8 @@ class CatalogService:
     def __init__(self, runtime): self.runtime=runtime
 
     async def execute(self, hass, context, subject, operation, **payload):
+        if operation in {'ensure','add_portion'}:
+            return await self.runtime.application.execute(hass,context,subject,'foods/'+operation,**payload)
         from .runtime import Unavailable
         async with self.runtime.lock:
             if not self.runtime.loaded: raise Unavailable()

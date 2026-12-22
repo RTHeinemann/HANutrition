@@ -34,3 +34,7 @@ test-results.xml
 *.backup-*
 
 .ha-p15-test/
+
+# Standalone adapter build metadata
+*.egg-info/
+build/

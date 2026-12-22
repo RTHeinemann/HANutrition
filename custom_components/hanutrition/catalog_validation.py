@@ -74,6 +74,8 @@ def portions_shape(value):
 
 # Required and optional keys are explicit for every entry point, including reads.
 SHAPES={
+ 'ensure':({'name','nutrients'},{'basis','unit','portions','metadata','category','provenance'}),
+ 'add_portion':({'food','portion'},set()),
  'get':({'food'},{'revision','archived'}),
  'search':(set(),{'query','limit','favorites','offset'}),
  'create':({'name','nutrients'},{'basis','unit','portions','metadata','category','provenance'}),
@@ -98,6 +100,7 @@ def validate_request(operation,payload):
         elif key in {'archived','revoke','allow_copy','favorites','favorite'}: boolean(value)
         elif key in {'nutrients','values'}: nutrients_valid(value,passthrough=operation=='update')
         elif key=='portions': portions_shape(value)
+        elif key=='portion': portions_shape([value])
         elif key=='aliases': aliases_valid(value)
         elif key=='metadata': metadata_valid(value)
         elif key=='unit': require(isinstance(value,str) and value in {'g','ml'})
