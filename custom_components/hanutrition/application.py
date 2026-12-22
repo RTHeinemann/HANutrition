@@ -62,6 +62,12 @@ class Application:
                 await rt.authorizer.authorize(hass,actor,subject,gate)
                 if operation in {'diary/delete_proposal','diary/confirm_delete','diary/reject_delete','diary/pending_deletions'}:
                     await rt.authorizer.authorize(hass,actor,subject,'diary_list')
+                if operation=='diary/confirm_delete':
+                    requester=await rt.worker(rt.db.diary_proposal_requester,subject,payload.get('proposal_id'))
+                    # HA access stays on the event loop. Repository repeats all
+                    # HANutrition identity/scope/grant checks under BEGIN IMMEDIATE.
+                    await rt.authorizer.authorize(hass,requester,subject,'diary_list')
+                    await rt.authorizer.authorize(hass,requester,subject,'diary_delete')
                 # Authorization immediately precedes queued work and is rechecked in
                 # the BEGIN IMMEDIATE transaction, including receipt replays.
                 def work():
@@ -150,6 +156,15 @@ class Application:
                         c.execute('INSERT INTO command_receipts(actor_id,operation,idempotency_key,canonical_request_id,result_reference) VALUES(?,?,?,?,?)',(actor,operation,key,digest,canonical(result)))
                         return result
                 result=wire(await rt.worker(work))
+                if operation=='diary/pending_deletions':
+                    for proposal in result['proposals']:
+                        try:
+                            requester=proposal['requester']['actor_id']
+                            await rt.authorizer.authorize(hass,requester,subject,'diary_list')
+                            await rt.authorizer.authorize(hass,requester,subject,'diary_delete')
+                            proposal['can_confirm']=True
+                        except AccessDenied:
+                            proposal.update(can_confirm=False,status='requester_forbidden')
                 response=dict(api_version='1',request_id=request_id,calculation_version='1',data_revision=result.get('data_revision',hashlib.sha256(canonical(result).encode()).hexdigest()) if isinstance(result,dict) else hashlib.sha256(canonical(result).encode()).hexdigest(),data=result)
                 if isinstance(result,dict) and 'next_cursor' in result:response['next_cursor']=result['next_cursor']
                 return response

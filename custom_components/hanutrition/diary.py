@@ -73,6 +73,7 @@ class DiaryRepository:
             changes=p['changes'];require(set(changes)<={'food_id','food_revision','quantity','unit','local_date','meal_type','occurred_at','note','portion_id','multiplier'})
             require(('food_id' in changes)==('food_revision' in changes))
             if 'food_revision' in changes:text(changes['food_revision'])
+            if 'portion_id' in changes and 'multiplier' not in changes:changes={**changes,'multiplier':1 if changes['portion_id'] else None}
             p={key:old.get(key) for key in ('quantity','unit','local_date','meal_type','occurred_at','note','portion_id','multiplier')};p.update(changes)
             # Unchanged full forms are metadata-only. Explicit free quantity changes
             # detach a portion; explicit portions are authoritative over quantity.
@@ -181,3 +182,10 @@ class DiaryRepository:
         c.execute('UPDATE confirmation_proposals SET confirmed_by=?,consumed_at=? WHERE id=?',(actor,datetime.now(timezone.utc).isoformat(),proposal_id))
         c.execute("INSERT INTO audit_events(actor_id,subject_id,operation,object_id,result) VALUES(?,?,'diary:reject_proposal',?,'rejected')",(actor,subject,proposal_id))
         return dict(proposal_id=proposal_id,status='rejected')
+
+    def diary_proposal_requester(self,subject,proposal_id):
+        """Immutable requester lookup after caller authorization; worker only."""
+        text(proposal_id)
+        row=self.get_connection().execute("SELECT result FROM audit_events WHERE subject_id=? AND object_id=? AND operation='diary:delete_template'",(subject,proposal_id)).fetchone()
+        if not row:raise CatalogError('not_found')
+        return json.loads(row[0])['actor']
