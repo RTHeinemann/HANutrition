@@ -19,6 +19,15 @@ und vergibt keine Rechte. Technische Identität und explizite Subject-Grants nö
 3. Eindeutiger Treffer: konkrete FoodID+Revision verwenden, keine Neuanlage.
    Mehrere plausible Treffer: Kandidaten erklären und Auswahl erfragen, nicht
    automatisch buchen. Andere Hersteller/Restaurants/Größen nicht vermischen.
+   **F34 – fachlicher Produktwiderspruch trotz Barcode:** Ein erkannter Barcode
+   ist ein starkes Indiz, aber kein Beweis gegen einen offensichtlichen Widerspruch
+   der Produktart. Beispiel: Anfrage Orangensaft, vorhandenes Food Haferdrink –
+   auch bei identischer Marke und identischem Barcode vor jeder Buchung gezielt
+   nachfragen. Vorhandenes Produkt und Anfrage mit dem Widerspruch nennen;
+   bis zur Klärung weder automatisch buchen noch überschreiben oder neu anlegen.
+   Normale Schreibweisen, Aliase und übliche Namensvarianten sind für sich allein
+   kein solcher Produktartwiderspruch. Diese semantische Prüfung ist Aufgabe des
+   Agenten; der deterministische Barcodeabgleich im Server ersetzt sie nicht.
 4. Food passt, Portion fehlt: `nutrition_add_personal_portion`, nicht duplizieren.
    Vorhandene Produkt-/persönliche Portionen erhalten. Pizza24cm ist kein Gewicht.
    Keine g=ml-Umrechnung. Ohne belegte Masse entweder rückfragen oder ausdrücklich
