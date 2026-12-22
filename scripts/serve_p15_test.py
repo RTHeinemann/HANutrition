@@ -58,6 +58,19 @@ async def main():
             result='revoked'
         elif op=='reload':
             result=await hass.config_entries.async_reload(hass.config_entries.async_entries('hanutrition')[0].entry_id)
+        elif op in {'requester_disable','requester_readonly','requester_restore'}:
+            user=await hass.auth.async_get_user(state['agent']['actor'])
+            await hass.auth.async_update_user(user,is_active=op!='requester_disable',group_ids=['system-read-only'] if op=='requester_readonly' else ['system-users'])
+            result='updated'
+        elif op.startswith('deleted_request:'):
+            user=await hass.auth.async_create_user('Synthetic removed requester',group_ids=['system-users'])
+            subject=await current.worker(current.db.create_subject)
+            await current.worker(current.db.configure_identity,user.id,'human',subject,{'diary:read','diary:delete'})
+            for scope in ('diary:read','diary:delete'):
+                await current.worker(current.db.grant,user.id,state['alice']['subject'],scope,datetime(2999,1,1,tzinfo=timezone.utc))
+            from homeassistant.core import Context
+            result=await current.application.execute(hass,Context(user_id=user.id),state['alice']['subject'],'diary/delete_proposal',entry_id=op.split(':',1)[1],expected_version=1,idempotency_key='removed-requester')
+            await hass.auth.async_remove_user(user)
         elif op in {'clock_future','clock_restore'}:
             # Synthetic fixture clock only; production API has no expiry override.
             import custom_components.hanutrition.diary as diary
