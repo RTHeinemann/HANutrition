@@ -17,7 +17,10 @@ async def main():
     params=StdioServerParameters(command=sys.executable,args=['-m','hanutrition_agent.server'],env=env)
     async with stdio_client(params) as streams:
         async with ClientSession(*streams) as session:
-            await session.initialize();assert len((await session.list_tools()).tools)==13
+            await session.initialize()
+            advertised=(await session.list_tools()).tools
+            assert len(advertised)==13
+            assert all(tool.description and tool.description.strip() for tool in advertised), 'MCP payload contracts must be discoverable'
             async def tool(name,**args):
                 result=await session.call_tool(name,{'subject':auth['alice']['subject'],**args});assert not result.isError,result
                 return result.structuredContent or json.loads(result.content[0].text)
