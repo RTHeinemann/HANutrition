@@ -473,7 +473,7 @@ class CatalogService:
     def __init__(self, runtime): self.runtime=runtime
 
     async def execute(self, hass, context, subject, operation, **payload):
-        if operation in {'ensure','add_portion'}:
+        if isinstance(operation,str) and operation in {'ensure','add_portion'}:
             return await self.runtime.application.execute(hass,context,subject,'foods/'+operation,**payload)
         from .runtime import Unavailable
         async with self.runtime.lock:

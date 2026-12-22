@@ -118,6 +118,7 @@ def test_ensure_existing_known_and_scopes(modules,tmp_path):
         await rt.worker(rt.db.revoke,grant)
         assert (await rt.application.execute(hass,NS(user_id='agent'),a,'foods/ensure',**payload))['error']['code']=='forbidden'
         other=await rt.worker(rt.db.create_subject)
+        await rt.worker(rt.db.configure_identity,'other-human','human',other,{'foods:read','foods:write'})
         hidden,_=await rt.worker(lambda:rt.db.catalog_create(other,'Hidden private',{}))
         visible=await call('foods/ensure',name='Hidden private',nutrients={},idempotency_key='private')
         assert visible['data']['status']=='created' and visible['data']['food']['food_id']!=hidden

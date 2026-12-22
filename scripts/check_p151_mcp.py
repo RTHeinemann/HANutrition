@@ -11,7 +11,7 @@ async def main():
     # Synthetic admin grants only; adapter itself has no grant tool.
     async with connect(base.replace('http','ws',1)+'/api/websocket') as ws:
         await ws.recv();await ws.send(json.dumps(dict(type='auth',access_token=auth['bob']['access_token'])));assert json.loads(await ws.recv())['type']=='auth_ok'
-        for i,op in enumerate(('grant_read','grant_write','grant_foodread','grant_foodwrite'),1):
+        for i,op in enumerate(() if os.environ.get('HN_EXPECT_RESTART')=='true' else ('grant_read','grant_write','grant_foodread','grant_foodwrite'),1):
             await ws.send(json.dumps(dict(id=i,type='hn_test/control',operation=op)));assert json.loads(await ws.recv())['success']
     env={**os.environ,'HN_HA_URL':base,'HN_HA_TOKEN':auth['agent']['access_token'],'HN_SUBJECTS':auth['alice']['subject'],'HN_FOOD_WRITES':'true','HN_DIARY_WRITES':'true'}
     params=StdioServerParameters(command=sys.executable,args=['-m','hanutrition_agent.server'],env=env)
