@@ -6,6 +6,7 @@ const browser=await chromium.launch({executablePath:'/usr/bin/google-chrome',arg
 async function open(name){const c=await browser.newContext({locale:'de-DE'});await c.addInitScript(({token,base})=>localStorage.setItem('hassTokens',JSON.stringify({hassUrl:base,access_token:token.access_token,refresh_token:token.refresh_token,token_type:'Bearer',expires_in:1800,expires:Date.now()+1700000,clientId:base+'/'})),{token:auth[name],base});const page=await c.newPage();await page.goto(base+'/hanutrition');const p=page.locator('hanutrition-panel');await p.getByRole('heading',{name:'Tagesübersicht'}).waitFor();return {page,p};}
 const {page,p}=await open('alice');const bob=await open('bob');
 async function control(operation){return bob.p.evaluate((p,operation)=>p._hass.callWS({type:'hn_test/control',operation}),operation);}
+await bob.p.evaluate(async p=>{p.reviewEvents=[];p.reviewUnsubscribe=await p._hass.connection.subscribeEvents(event=>p.reviewEvents.push(event));});
 const card=choice=>p.locator(`[data-proposal-id="${proposals[choice].proposal_id}"]`);
 await card('confirm').waitFor();await page.screenshot({path:'docs/review/p15f-agent-confirm-desktop.png',fullPage:true});
 await page.setViewportSize({width:390,height:844});await card('confirm').scrollIntoViewIfNeeded();await page.screenshot({path:'docs/review/p15f-agent-confirm-mobile.png',fullPage:true});
@@ -13,6 +14,9 @@ await card('confirm').getByRole('button',{name:'Verbindlich entfernen'}).click()
 const current=await p.evaluate((p,id)=>p.api('diary/get_entry',{entry_id:id}),proposals.confirm.entry.entry_id);assert(current.deleted&&current.revision_deleted);assert.equal(current.change_reason,'delete_entry');assert.equal(current.proposal_id,proposals.confirm.proposal_id);
 await card('reject').getByRole('button',{name:'Ablehnen',exact:true}).click();await p.getByText('Vorschlag abgelehnt.',{exact:true}).waitFor();
 await control('clock_future');await card('expire').getByRole('button',{name:'Verbindlich entfernen'}).click();await p.getByText('Bestätigung abgelaufen',{exact:true}).waitFor();await control('clock_restore');
+const events=await bob.p.evaluate(p=>{p.reviewUnsubscribe();return JSON.stringify(p.reviewEvents);});
+for(const proposal of Object.values(proposals)){assert(!events.includes(proposal.proposal_id),'private proposal in global HA event');assert(!events.includes(proposal.entry.entry_id),'private entry in global HA event');}
+console.log('REAL_HA_P15F_NO_PRIVATE_GLOBAL_EVENTS_PASS');
 const audit=await control('proposal_audit');
 for(const [choice,operation] of [['confirm','diary:confirm_proposal'],['reject','diary:reject_proposal']]){const rows=audit.filter(x=>x.object_id===proposals[choice].proposal_id);assert(rows.some(x=>x.operation==='diary:delete_template'&&x.actor_id===auth.agent.actor));assert(rows.some(x=>x.operation===operation&&x.actor_id===auth.alice.actor));}
 fs.writeFileSync('docs/review/p15f-proposal-audit.json',JSON.stringify({proposals:Object.fromEntries(Object.entries(proposals).map(([k,v])=>[k,v.proposal_id])),audit},null,2));
