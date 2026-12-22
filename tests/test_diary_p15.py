@@ -24,15 +24,16 @@ def test_diary_acceptance_and_persistence(modules,tmp_path):
             created=await ok('diary/create_entry',**p);entry=created['entry_id']
             original=await ok('diary/get_entry',entry_id=entry)
             assert original['nutrients']['energy_kcal']['value']==280
-            assert original['nutrients']['protein']['value']==40
+            assert {k:original['nutrients'][k]['value'] for k in ('energy_kcal','protein','carbohydrate_available','fat')}=={'energy_kcal':280,'protein':40,'carbohydrate_available':18.75,'fat':5}
             assert original['occurred_at'] is None and original['time_precision']=='date_only'
             assert await ok('diary/create_entry',**p)==created
             assert (await call('diary/create_entry',**{**p,'quantity':125}))['error']['code']=='conflict'
             await ok('diary/update_entry',entry_id=entry,expected_version=1,changes={'quantity':125,'meal_type':'lunch','note':'Synthetisch'},idempotency_key='B')
             updated=await ok('diary/get_entry',entry_id=entry)
-            assert updated['nutrients']['energy_kcal']['value']==140
+            assert {k:updated['nutrients'][k]['value'] for k in ('energy_kcal','protein','carbohydrate_available','fat')}=={'energy_kcal':140,'protein':20,'carbohydrate_available':9.375,'fat':2.5}
             assert updated['nutrients']['carbohydrate_available']['value']==9.375
             assert updated['meal_type']=='lunch'
+            assert (await call('diary/update_entry',entry_id=entry,expected_version=1,changes={'quantity':100},idempotency_key='stale-update'))['error']['code']=='conflict'
             assert (await ok('diary/get_entry',entry_id=entry,revision=1))['nutrients']['protein']['value']==40
             await rt.worker(lambda:rt.db.catalog_update(a,f,1,nutrients={'protein':n(99)}))
             assert (await ok('diary/get_entry',entry_id=entry))['nutrients']['protein']['value']==20

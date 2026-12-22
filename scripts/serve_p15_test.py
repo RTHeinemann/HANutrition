@@ -50,7 +50,7 @@ async def main():
             connection.send_error(msg['id'],'forbidden','forbidden');return
         current=hass.data['hanutrition']['runtime'];op=msg['operation']
         if op.startswith('grant_'):
-            scope={'grant_read':'diary:read','grant_write':'diary:write','grant_delete':'diary:delete'}[op]
+            scope={'grant_read':'diary:read','grant_write':'diary:write','grant_delete':'diary:delete','grant_foodread':'foods:read'}[op]
             await current.worker(current.db.grant,state['agent']['actor'],state['alice']['subject'],scope,datetime(2999,1,1,tzinfo=timezone.utc));result='granted'
         elif op=='revoke':
             grants=await current.worker(lambda:[r[0] for r in current.db.get_connection().execute('SELECT id FROM access_grants WHERE actor_id=?',(state['agent']['actor'],))])
@@ -59,7 +59,7 @@ async def main():
         elif op=='reload':
             result=await hass.config_entries.async_reload(hass.config_entries.async_entries('hanutrition')[0].entry_id)
         elif op=='inspect':
-            result=await current.worker(lambda:dict(entries=current.db.get_connection().execute('SELECT count(*) FROM diary_entries').fetchone()[0],receipt_actor=current.db.get_connection().execute("SELECT actor_id FROM audit_events WHERE operation='diary:create_entry' AND object_id=(SELECT json_extract(result_reference,'$.entry_id') FROM command_receipts WHERE idempotency_key='transport-agent-entry' AND operation='diary/create_entry') LIMIT 1").fetchone()[0]))
+            result=await current.worker(lambda:dict(entries=current.db.get_connection().execute('SELECT count(*) FROM diary_entries').fetchone()[0],receipt_actor=current.db.get_connection().execute("SELECT actor_id FROM audit_events WHERE operation='diary:create_entry' AND object_id=(SELECT json_extract(result_reference,'$.entry_id') FROM command_receipts WHERE idempotency_key='transport-agent-entry' AND operation='diary/create_entry') LIMIT 1").fetchone()[0],mcp_actor=current.db.get_connection().execute("SELECT (SELECT actor_id FROM audit_events WHERE operation='diary:create_entry' AND object_id=(SELECT json_extract(result_reference,'$.entry_id') FROM command_receipts WHERE idempotency_key='mcp-own-entry' AND operation='diary/create_entry') LIMIT 1)").fetchone()[0]))
         else:result='unknown'
         connection.send_result(msg['id'],result)
     websocket_api.async_register_command(hass,control)

@@ -60,6 +60,29 @@ async def main():
         assert result['error']['code']=='conflict',result
         denied=await request('diary/confirm_delete',{'proposal_id':proof['proposal'],'idempotency_key':'mcp-confirm'})
         assert denied['error']['code']=='forbidden',denied
+        query={'query':'Mehrdeutiger Transportquark','limit':1}
+        first=await request('foods/search',query)
+        assert 'data' in first,first
+        assert first['data']['count']==2 and first['next_cursor']
+        second=await request('foods/search',{**query,'cursor':first['next_cursor']})
+        assert first['data']['candidates'][0]['food_id']!=second['data']['candidates'][0]['food_id']
+        assert first['data_revision']==second['data_revision']
+        stale=await request('foods/search',{**query,'query':'different filter','cursor':first['next_cursor']})
+        assert stale['error']['code']=='stale_cursor',stale
+        missing=await request('diary/get_entry',{'entry_id':proof['partial_entry_id']})
+        assert missing['data']['nutrients']['energy_kcal']['value'] is None
+        assert missing['data']['nutrients']['energy_kcal']['status']=='missing'
+        assert missing['data']['nutrients']['protein']['value']==0
+        assert missing['data']['nutrients']['protein']['status']=='known'
+        from ha_mcp._vendor.websockets.asyncio.client import connect
+        async with connect('ws://hn-p15-ha:8123/api/websocket') as ws:
+            await ws.recv();await ws.send(json.dumps({'type':'auth','access_token':auth['bob']['access_token']}))
+            assert json.loads(await ws.recv())['type']=='auth_ok'
+            await ws.send(json.dumps({'id':1,'type':'hn_test/control','operation':'inspect'}))
+            audit=json.loads(await ws.recv())
+            assert audit['result']['mcp_actor']==a['actor'],audit
+        print('REAL_MCP_HA_ACTOR_AUDIT_MATCH_PASS',flush=True)
+        print('REAL_MCP_PAGINATION_AMBIGUITY_MISSING_ZERO_PASS',flush=True)
         print('REAL_MCP_WRITE_RECEIPT_CONFLICT_HUMAN_ONLY_PASS',flush=True)
 
 asyncio.run(main())
