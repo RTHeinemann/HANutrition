@@ -70,6 +70,14 @@ async def main():
                 state['agent'].update(access_token=hass.auth.async_create_access_token(refresh),refresh_token=refresh.token)
                 Path('/config/test-auth.json').write_text(json.dumps(state))
             result='updated'
+        elif op.startswith('rename_p151:'):
+            food=op.split(':',1)[1]
+            def rename():
+                item=current.db.catalog_get(state['alice']['subject'],food)
+                current.db.catalog_update(state['alice']['subject'],food,item['version'],name=item['name']+' renamed')
+            await current.worker(rename);result='renamed'
+        elif op=='p151_counts':
+            result=await current.worker(lambda:{table:current.db.get_connection().execute('SELECT count(*) FROM '+table).fetchone()[0] for table in ('foods','diary_entries')})
         elif op.startswith('deleted_request:'):
             user=await hass.auth.async_create_user('Synthetic removed requester',group_ids=['system-users'])
             subject=await current.worker(current.db.create_subject)

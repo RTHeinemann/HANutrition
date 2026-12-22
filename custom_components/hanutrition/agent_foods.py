@@ -20,7 +20,7 @@ def variant_valid(value):
 
 def evidence_valid(value):
     require(isinstance(value,dict) and {'kind','source','captured_at'}<=set(value) and set(value)<={'kind','source','captured_at','method','uncertainty'})
-    require(value['kind'] in {'label','estimate'});bounded(value['source'],500)
+    require(isinstance(value['kind'],str) and value['kind'] in {'label','estimate'});bounded(value['source'],500)
     bounded(value['captured_at'],40)
     try:
         instant=datetime.fromisoformat(value['captured_at'].replace('Z','+00:00'))
@@ -43,6 +43,7 @@ def provenance(value):
 
 def prepare(spec,evidence=None):
     spec=dict(spec)
+    validate_request('ensure',spec)
     bounded(spec.get('name'),240)
     for name,value in (spec.get('metadata') or {}).items():
         if value is not None:bounded(value,2000 if name=='source_url' else 500)

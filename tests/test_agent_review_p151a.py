@@ -45,6 +45,8 @@ def test_f29_whole_command_rename_and_changed_payload(modules,tmp_path):
         assert first['status']=='booked',first
         await rt.worker(lambda:rt.db.catalog_update(a,p['food_id'],1,name='Renamed'))
         before=await rt.worker(lambda:tuple(rt.db.get_connection().iterdump()))
+        def no_search(*args,**kwargs):raise AssertionError('resume must not search')
+        rt.db.catalog_search=no_search
         retry=await w.capture(a,spec,e,meal,'whole')
         assert retry.get('entry')==first['entry'],retry
         assert before==await rt.worker(lambda:tuple(rt.db.get_connection().iterdump()))
@@ -75,4 +77,51 @@ def test_f31_server_evidence_reject(modules,tmp_path,evidence):
         result=await call('foods/ensure',name='Evidence',nutrients={},provenance=json.dumps(evidence),idempotency_key='bad')
         assert 'error' in result,result
         assert before==await rt.worker(lambda:tuple(rt.db.get_connection().iterdump()))
+    run_case(modules,tmp_path,check)
+
+def test_f28_structured_size_and_f30_alias(modules,tmp_path):
+    async def check(rt,a,call,p,w):
+        small=dict(name='Pizza',metadata={'brand':'LaVita'},variant={'diameter_cm':24},nutrients={},portions=[portion('GanzePizza',400)])
+        first=(await call('foods/ensure',**small,idempotency_key='24'))['data'];assert first['status']=='created'
+        large={**small,'variant':{'diameter_cm':32},'portions':[portion('GanzePizza',650)]}
+        conflict=(await call('foods/ensure',**large,idempotency_key='32'))['data']
+        assert conflict['status']=='needs_selection' and 'variant_conflict_or_unknown' in conflict['candidates'][0]['differences']
+        assert (await call('foods/ensure',**small,idempotency_key='same24'))['data']['status']=='reused'
+        food,_=await rt.worker(lambda:rt.db.catalog_create(a,'Kichererbsenmus',{}))
+        await rt.worker(lambda:rt.db.catalog_preferences(a,food,aliases=['Hummus']))
+        alias=(await call('foods/ensure',name='Hummus',nutrients={},idempotency_key='alias'))['data']
+        assert alias['status']=='reused' and alias['food']['food_id']==food
+    run_case(modules,tmp_path,check)
+
+@pytest.mark.parametrize('bad',[{'image_base64':'AAAA'},{'source':'x'*501},{'captured_at':'2026-02-30'},{'captured_at':'2026-12-22T12:00:00'}])
+def test_f31_adapter_rejects_before_transport(bad):
+    class Transport:
+        async def request(self,*args):raise AssertionError('must not send unsafe evidence')
+    async def check():
+        evidence={'kind':'label','source':'Label','captured_at':'2026-12-22',**bad}
+        assert (await Workflow(Transport()).capture('s',{'name':'X'},evidence,{},'key'))['error']['code']=='validation_error'
+    asyncio.run(check())
+
+def test_f29_partial_plan_restart_and_visibility(modules,tmp_path):
+    async def check(rt,a,call,p,w):
+        spec=dict(name='Review',nutrients={});e=dict(kind='label',source='Label',captured_at='2026-12-22');meal=dict(quantity=100,unit='g',meal_type='lunch',local_date='2026-12-22')
+        first=await w.capture(a,spec,e,meal,'restart')
+        await rt.worker(lambda:rt.db.catalog_update(a,p['food_id'],1,name='New revision'))
+        await rt.worker(rt.db.close);await rt.worker(rt.db.initialize)
+        retry=await w.capture(a,spec,e,meal,'restart')
+        assert retry['entry']==first['entry'] and retry['food']['revision_id']==first['food']['revision_id']
+        await rt.worker(rt.db.configure_identity,'alice','human',a,{'diary:read','diary:write'})
+        before=await rt.worker(lambda:tuple(rt.db.get_connection().iterdump()))
+        assert (await w.capture(a,spec,e,meal,'restart'))['error']['code']=='forbidden'
+        assert before==await rt.worker(lambda:tuple(rt.db.get_connection().iterdump()))
+    run_case(modules,tmp_path,check)
+
+def test_f27_unique_and_duplicate_leading_zero_barcode(modules,tmp_path):
+    async def check(rt,a,call,p,w):
+        first,_=await rt.worker(lambda:rt.db.catalog_create(a,'Original',{},metadata={'barcode':'00111111'}))
+        exact=(await call('foods/ensure',name='Different name',nutrients={},metadata={'barcode':'00111111'},idempotency_key='unique'))['data']
+        assert exact['status']=='reused' and exact['food']['barcode']=='00111111'
+        await rt.worker(lambda:rt.db.catalog_create(a,'Other',{},metadata={'barcode':'00111111'}))
+        ambiguous=(await call('foods/ensure',name='Different name',nutrients={},metadata={'barcode':'00111111'},idempotency_key='duplicate'))['data']
+        assert ambiguous['status']=='needs_selection' and len(ambiguous['candidates'])==2
     run_case(modules,tmp_path,check)

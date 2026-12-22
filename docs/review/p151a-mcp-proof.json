@@ -1,0 +1,115 @@
+{
+  "barcode_conflict": {
+    "status": "needs_selection",
+    "candidates": [
+      {
+        "food_id": "56ae39c8-a1b2-4933-828e-d862ac7dc40e",
+        "revision_id": "ce2ba2a5-3fb0-4310-94a3-b2a931d3b249",
+        "revision": 1,
+        "name": "Review Bar",
+        "brand": "Sample",
+        "barcode": "11111111",
+        "visibility": "private",
+        "personal": {
+          "favorite": false
+        },
+        "owner": {
+          "subject_id": "4a6c48f1-bb82-4730-a11e-0fb41f1eb751",
+          "is_self": true
+        },
+        "variant": {},
+        "requested_variant": {},
+        "product_portions": [
+          {
+            "id": "2acd7ce6-d129-463c-8cf3-3340ec77f90a",
+            "label": "St\u00fcck",
+            "quantity": 50.0,
+            "unit": "g",
+            "conversion_source": "Synthetic label"
+          }
+        ],
+        "requested_portions": [
+          {
+            "label": "St\u00fcck",
+            "quantity": 100,
+            "unit": "g",
+            "conversion_source": "Synthetic label"
+          }
+        ],
+        "matched_queries": [
+          "Review Bar"
+        ],
+        "differences": [
+          "barcode_conflict",
+          "product_portion_conflict"
+        ]
+      }
+    ]
+  },
+  "variant_conflict": {
+    "candidates": [
+      {
+        "barcode": null,
+        "brand": "LaVita",
+        "differences": [
+          "product_portion_conflict",
+          "variant_conflict_or_unknown"
+        ],
+        "food_id": "61c99564-f176-484b-9a37-55495aab0e59",
+        "matched_queries": [
+          "Review Pizza"
+        ],
+        "name": "Review Pizza",
+        "owner": {
+          "is_self": true,
+          "subject_id": "4a6c48f1-bb82-4730-a11e-0fb41f1eb751"
+        },
+        "personal": {
+          "favorite": false
+        },
+        "product_portions": [
+          {
+            "conversion_source": "Explicit synthetic mass estimate",
+            "id": "8327f74d-303c-4f85-89dd-7c7efcf223b1",
+            "label": "GanzePizza",
+            "quantity": 400.0,
+            "unit": "g"
+          }
+        ],
+        "requested_portions": [
+          {
+            "conversion_source": "Explicit synthetic mass estimate",
+            "label": "GanzePizza",
+            "quantity": 650,
+            "unit": "g"
+          }
+        ],
+        "requested_variant": {
+          "diameter_cm": 32
+        },
+        "revision": 1,
+        "revision_id": "5ee90b54-0bcc-417e-9c73-a39d4014fd5f",
+        "variant": {
+          "diameter_cm": 24
+        },
+        "visibility": "private"
+      }
+    ],
+    "status": "needs_selection"
+  },
+  "replay_entry": {
+    "entry_id": "58ed454f-c8dd-43fc-a11b-8d3a8868f9e9",
+    "revision": 1,
+    "revision_id": "4886809b-269b-439a-90eb-ea71c3051b90"
+  },
+  "changed": {
+    "status": "search_failed",
+    "error": {
+      "code": "conflict"
+    }
+  },
+  "counts": {
+    "foods": 55,
+    "diary_entries": 2
+  }
+}

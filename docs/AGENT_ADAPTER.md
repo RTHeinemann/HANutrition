@@ -99,8 +99,11 @@ mit Unsicherheit dokumentieren. 24cm niemals in g umdeuten. Methoden und evidenc
 werden in bestehender Provenienz abgelegt, Actor über persistente Receipts gebunden.
 Originalbilder werden nicht gespeichert. Kein automatischer Visiondienst.
 
-F26: Definition im Auftrag/Repo/der verfügbaren Historie nicht auffindbar. Als
-**offener nicht definierter Reviewpunkt** beibehalten, kein erfundener Inhalt/Fix.
+F26 – **nur UI-Backlog, Definition inzwischen von Lucas geliefert**: Human öffnet
+manuellen Löschdialog, Proposal-ID liegt in sessionStorage. Nach Entzug von
+diary:delete bei weiterhin diary:read scheitert Reload-Cleanup mit forbidden;
+UI zeigt fälschlich Willkommen. Erwartung: lesbares Tagebuch anzeigen, kein
+Onboarding aufgrund Cleanupfehler. In P1.5.1a ausdrücklich NICHT implementiert.
 
 ### Geprüfte Nichttreffer / neue Varianten
 `spec.rejected_candidates` ist optional ausschließlich für Ensure/Create-Tool:
@@ -152,3 +155,31 @@ aktivieren und separat mit `openclaw mcp doctor hanutrition-agent --probe` prüf
 Probe beweist Werkzeugverbindung, keine fachlichen Schreibrechte. Danach gezielt
 Food-/Diary-Schalter und jeweilige Grants freigeben. Kein Probe/Setup wurde hier
 an einer bestehenden OpenClaw-/PROD-Installation ausgeführt.
+
+## P1.5.1a: Gesamtauftrag, Produktidentität, Herkunft
+Capture bindet jetzt VOR erneuter Katalogsuche einen serverseitigen persistenten
+Gesamtplan. Alle spec/evidence/meal/queries-Felder sind an command_id gebunden;
+Änderung → conflict vor weiteren Writes. Gleicher Auftrag nach Rename/neuer
+Foodrevision/Neustart verwendet ursprüngliche Referenzen. Partials bleiben mit
+identischem Diarypayload sicher wiederholbar; aktuelle Rechte/Sichtbarkeit gelten.
+Der erste foods/search-Aufruf mit capture_lookup ist ausschließlich eine
+Receipt-Leseabfrage, kein Katalogscan; normale Suche bleibt unverändert.
+Neue Captureaufträge brauchen diese HA-Serverversion; ältere Server verweigern
+kontrolliert, kein Fallback auf blindes Create. Bereits vor dieser Version
+begonnene Altaufträge über die damals ausgegebene Resume-Nutzlast abschließen.
+
+Spec zusätzlich: variant={diameter_cm?,size_label?,product_quantity?,product_unit?}.
+Produktmenge/-einheit gemeinsam; g oder ml, keine Umrechnung aus Durchmesser.
+Widerspruch zu Barcode/Variante/gleichnamiger Produktportion → Auswahl statt Reuse.
+Keine Konfliktprüfung gegen meal.quantity/multiplier (das ist Verzehr, kein Produkt).
+Führende Barcode-Nullen bleiben erhalten, mehrdeutiger Barcode nie automatisch.
+selection={food_id,revision_id} ist explizite Entscheidung nach Kandidatenprüfung;
+geänderte Entscheidung braucht neue command_id. Alternativquery ist nur plausibel,
+persönlicher exakter Alias dagegen eine explizite Zuordnung. matched_queries und
+differences sowie vorhandene/angefragte Varianten/Portionen bleiben sichtbar.
+
+Evidence-Allowed-Fields ausschließlich kind/source/captured_at/method?/uncertainty?.
+Quelltext<=500, method/uncertainty<=1000, Datum kanonisches YYYY-MM-DD oder
+ISO-Datetime mit Zone; keine Bilder/Attachments/Base64/Volldokumente. Serverseitig
+unabhängig validiert, nicht durch manuellen MCP-Payload umgehbar. Fehler enthalten
+keine Quelltextteile. Details und Persistenzgrenzen: P1_5_1a.md.

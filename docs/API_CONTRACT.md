@@ -139,3 +139,14 @@ created/reused/needs_selection) und `foods/add_portion` (food_id, portion,
 idempotency_key; read+write; persönliches append). Gleicher autorisierter
 Anwendungsdienst und persistente Receipts. Keine Migration und keine Änderung
 historischer Diarysnapshots. [Tool-/Retryvertrag](AGENT_ADAPTER.md).
+
+## P1.5.1a
+`foods/capture_lookup` (auch über foods/search mit ausschließlich capture_lookup)
+liest nur vorhandene Gesamtpläne; `foods/capture_plan` bindet Spec/Evidence/Meal/
+Queries/Bookingkey atomar in bestehenden command_receipts. Beide benötigen
+foods:read; Plananlage mindestens eine aktuelle Food-/Diary-Schreibberechtigung,
+neue Foods zusätzlich foods:write. HA-Prüfungen im Eventloop, frische DB-Prüfung
+in Transaktion. Lookup prüft Payloadhash und aktuelle Food-Sichtbarkeit, ehe
+irgendeine neue Katalogsuche erfolgt. Keine neue Datenbank/DDL-Migration.
+Ensure und Capture nutzen dieselbe Barcode-/Varianten-/Relevanzentscheidung.
+Siehe [P1.5.1a](P1_5_1a.md) für vollständige Felder/Bounds/Fehler/Backlog F26.

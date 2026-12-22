@@ -12,7 +12,7 @@ def step(command,name):return hashlib.sha256((command+':'+name).encode()).hexdig
 
 def valid_evidence(value):
     from datetime import datetime
-    if not isinstance(value,dict) or not {'kind','source','captured_at'}<=set(value) or not set(value)<={'kind','source','captured_at','method','uncertainty'} or value['kind'] not in {'label','estimate'}:return False
+    if not isinstance(value,dict) or not {'kind','source','captured_at'}<=set(value) or not set(value)<={'kind','source','captured_at','method','uncertainty'} or not isinstance(value['kind'],str) or value['kind'] not in {'label','estimate'}:return False
     for field,item in value.items():
         if not isinstance(item,str) or not item.strip() or len(item) > (500 if field=='source' else 40 if field=='captured_at' else 1000):return False
         if any(s in item.lower() for s in ('base64','data:image','data:application','-----begin')) or re.search(r'[A-Za-z0-9+/]{160,}={0,2}',item):return False
