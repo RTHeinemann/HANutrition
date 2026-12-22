@@ -10,8 +10,8 @@ from .diary import canonical
 from .persistence import uid
 from .storage import transaction
 
-READS={'foods/search':'foods_read','foods/get':'foods_read','foods/portion_quantity':'foods_read','diary/list':'diary_list','diary/get_entry':'diary_list','diary/day_summary':'diary_list'}
-WRITES={'foods/create':'foods_write','foods/update':'foods_write','foods/preferences':'foods_write','diary/create_entry':'log_meal','diary/update_entry':'log_meal','diary/delete_proposal':'diary_delete','diary/confirm_delete':'diary_delete'}
+READS={'diary/pending_deletions':'diary_delete','foods/search':'foods_read','foods/get':'foods_read','foods/portion_quantity':'foods_read','diary/list':'diary_list','diary/get_entry':'diary_list','diary/day_summary':'diary_list'}
+WRITES={'diary/reject_delete':'diary_delete','foods/create':'foods_write','foods/update':'foods_write','foods/preferences':'foods_write','diary/create_entry':'log_meal','diary/update_entry':'log_meal','diary/delete_proposal':'diary_delete','diary/confirm_delete':'diary_delete'}
 
 
 def wire(value):
@@ -55,12 +55,12 @@ class Application:
                                 await rt.authorizer.authorize(hass,actor,target,gate)
                                 effective.add(OPERATIONS[gate])
                             except AccessDenied:pass
-                    allowed=sorted(op for op,gate in (READS|WRITES).items() if OPERATIONS[gate] in effective and (op not in {'diary/delete_proposal','diary/confirm_delete'} or 'diary:read' in effective) and (op!='diary/confirm_delete' or identity.kind=='human'))
+                    allowed=sorted(op for op,gate in (READS|WRITES).items() if OPERATIONS[gate] in effective and (op not in {'diary/delete_proposal','diary/confirm_delete','diary/reject_delete','diary/pending_deletions'} or 'diary:read' in effective) and (op not in {'diary/confirm_delete','diary/reject_delete','diary/pending_deletions'} or identity.kind=='human'))
                     data=dict(subject=identity.subject,identity_kind=identity.kind,scopes=sorted(effective),operations=allowed,supported_operations=sorted(READS.keys()|WRITES.keys()),timezone=hass.config.time_zone)
                     return dict(api_version='1',request_id=request_id,calculation_version='1',data_revision=hashlib.sha256(canonical(data).encode()).hexdigest(),data=data)
                 gate=(READS|WRITES)[operation]
                 await rt.authorizer.authorize(hass,actor,subject,gate)
-                if operation in {'diary/delete_proposal','diary/confirm_delete'}:
+                if operation in {'diary/delete_proposal','diary/confirm_delete','diary/reject_delete','diary/pending_deletions'}:
                     await rt.authorizer.authorize(hass,actor,subject,'diary_list')
                 # Authorization immediately precedes queued work and is rechecked in
                 # the BEGIN IMMEDIATE transaction, including receipt replays.
@@ -68,8 +68,9 @@ class Application:
                     db=rt.db;c=db.get_connection()
                     def authorized():
                         identity=db.identity(actor);scope=OPERATIONS[gate]
+                        if operation in {'diary/confirm_delete','diary/reject_delete','diary/pending_deletions'} and (not identity or identity.kind!='human'):raise AccessDenied()
                         if not identity or not identity.enabled or scope not in identity.scopes or not (identity.kind=='human' and identity.subject==subject or db.allows(actor,subject,scope,datetime.now(timezone.utc))):raise AccessDenied()
-                        if operation in {'diary/delete_proposal','diary/confirm_delete'}:
+                        if operation in {'diary/delete_proposal','diary/confirm_delete','diary/reject_delete','diary/pending_deletions'}:
                             if 'diary:read' not in identity.scopes or not (identity.kind=='human' and identity.subject==subject or db.allows(actor,subject,'diary:read',datetime.now(timezone.utc))):raise AccessDenied()
                         return identity
                     def validate_args(args):
@@ -87,6 +88,8 @@ class Application:
                                 'diary/day_summary':({'local_date'},set()),
                                 'diary/delete_proposal':({'entry_id','expected_version'},set()),
                                 'diary/confirm_delete':({'proposal_id'},set()),
+                                'diary/reject_delete':({'proposal_id'},set()),
+                                'diary/pending_deletions':(set(),set()),
                             }
                             required,optional=shapes[operation]
                             require(required<=set(args) and set(args)<=required|optional)
@@ -103,6 +106,7 @@ class Application:
                         if op in {'create_entry','update_entry'}:return db.diary_write(subject,actor,op,args,hass.config.time_zone)
                         if op=='delete_proposal':return db.diary_delete_proposal(subject,actor,**args)
                         if op=='confirm_delete':return db.diary_confirm_delete(subject,actor,**args)
+                        if op=='reject_delete':return db.diary_reject_delete(subject,actor,**args)
                         result=getattr(db,'diary_'+op)(subject,**args)
                         if op in {'list','day_summary'}:result['timezone']=hass.config.time_zone
                         if op=='list':result.update(start_date=args['start_date'],end_date_exclusive=args['end_date_exclusive'])

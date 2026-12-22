@@ -51,7 +51,7 @@ async def register_api(hass):
                                 return {'data':{'subject':subject}}
                         result=await rt.worker(create)
                     connection.send_result(msg['id'],result);return
-                if op=='diary/confirm_delete' and not await interactive(hass,connection):
+                if op in {'diary/confirm_delete','diary/reject_delete','diary/pending_deletions'} and not await interactive(hass,connection):
                     connection.send_result(msg['id'],{'error':{'code':'forbidden'}});return
                 result=await rt.application.execute(hass,connection.context(msg),msg.get('subject'),op,**msg['payload'])
                 connection.send_result(msg['id'],result)

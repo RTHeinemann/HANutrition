@@ -102,3 +102,33 @@ auf Metadaten begrenzte Action und tatsächlich geprüfte Transporte:
 [P1.5-Nachweis](P1_5.md). `foods/create` liefert `[food_id, revision_id]`, Diary-Writes
 Objektreferenzen mit Revision. Cursor stehen auf Envelope-Ebene und kompatibel
 zusätzlich in `data.next_cursor`. Neue persönliche Flows verwenden keine Legacy-Actions.
+
+## P1.5f-Präzisierungen
+- `food_revision` bei Create/Foodwechsel ist eine konkrete nichtleere ID genau
+  dieses Foods; kein Current-Fallback. Gültige historische Revisionen bleiben buchbar.
+- Portionsvertrag: explizite `portion_id` + optionaler Multiplikator (Default 1)
+  sind **maßgeblich**, `quantity` ist dann nur ein kompatibles Transportfeld und
+  wird serverseitig ersetzt. UI deaktiviert freie Menge bei Portionsauswahl und
+  zeigt genau diesen Wert. Freie Mengenänderung ohne explizite Portion löst die
+  Bindung; unveränderte Vollformulare und Metadatenänderungen erhalten sie.
+- UI-Zeiten beziehen sich auf die HA-IANA-Zone, nicht Browserzone. Leere Uhrzeit
+  bedeutet explizit `occurred_at=null`; sonst bleibt bestehender Zeitpunkt erhalten
+  oder die gewählte lokale Zeit wird aufgelöst. Nicht existente DST-Zeit wird
+  abgewiesen, doppelte Zeit benötigt Auswahl (bestehender Offset bleibt erhalten).
+- `deleted` beschreibt den **aktuellen Eintrag**, auch bei historischen Abfragen.
+  `revision_deleted` beschreibt ausschließlich die gelesene Revision.
+  Neue Löschrevision: `change_reason=delete_entry`, `proposal_id`; alte Gründe und
+  Snapshots bleiben unverändert. Kein physisches Löschen.
+- `diary/pending_deletions` ohne Payload: maximal 200 offene, nicht abgelaufene,
+  versionsaktuelle Vorlagen; nur interaktive Humans mit read+delete. Keine globale
+  Entity/Notification. UI verwendet die gelieferte originale `proposal_id`.
+  `diary/reject_delete(proposal_id,idempotency_key)` verbraucht dieselbe Vorlage
+  persistent; Confirm/Reject konkurrieren atomar. Neue Schlüssel nach Verbrauch:
+  conflict, identischer Receipt-Replay erlaubt (nach erneuter Autorisierung).
+  Confirm prüft zusätzlich noch aktive read+delete-Rechte des Anfragenden.
+- `nutrients[code].legacy_exact` enthält ggf. den exakten **ungeprüften** historischen
+  Verbrauch als String; `value` bleibt null und `known_sum` schließt ihn aus.
+  Keine Multiplikation mit historischer quantity, keine Migration/Hochstufung.
+  Normale UI zeigt solche Originale getrennt. Ungebundene Legacy-Subjects werden
+  weiterhin nicht automatisch registriert/übernommen. Größere Legacy-Bearbeitung
+  und vollständige Historienoberfläche bleiben separates Folgepaket.

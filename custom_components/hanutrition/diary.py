@@ -32,9 +32,9 @@ class DiaryRepository:
                 previous=json.loads(successor[0]).get('previous_meal_id')
                 original=c.execute('SELECT meal_type FROM diary_meals WHERE id=? AND subject_id=?',(previous,subject)).fetchone()
                 if original:metadata['meal_type']=original[0]
-        nutrients={n['code']:dict(value=None if n['consumed_scaled'] is None else Decimal(n['consumed_scaled'])/1000,basis_value=None if n['basis_scaled'] is None else Decimal(n['basis_scaled'])/1000,unit=n['unit'],status=n['status'],definition=n['definition'],method=n['method']) for n in c.execute('SELECT * FROM diary_snapshot_nutrients WHERE entry_revision_id=?',(r['id'],))}
+        nutrients={n['code']:dict(value=None if n['consumed_scaled'] is None else Decimal(n['consumed_scaled'])/1000,basis_value=None if n['basis_scaled'] is None else Decimal(n['basis_scaled'])/1000,unit=n['unit'],status=n['status'],definition=n['definition'],method=n['method'],legacy_exact=n['consumed_exact'] if n['status']=='legacy_unverified' else None) for n in c.execute('SELECT * FROM diary_snapshot_nutrients WHERE entry_revision_id=?',(r['id'],))}
         for code in METRICS:nutrients.setdefault(code,dict(value=None,basis_value=None,status='missing',unit='kcal' if code=='energy_kcal' else 'g',definition=code,method=None))
-        return dict(entry_id=entry_id,version=entry['version'],revision=r['revision'],revision_id=r['id'],deleted=entry['deleted_at'] is not None,name=r['copied_name'],food_revision=r['food_revision_id'],quantity=None if r['quantity_scaled'] is None else Decimal(r['quantity_scaled'])/1000,basis=None if r['basis_scaled'] is None else Decimal(r['basis_scaled'])/1000,unit=r['unit'],local_date=r['local_date'],timezone=r['timezone'],occurred_at=r['occurred_at'],time_precision=r['time_precision'],created_at=r['created_at'],note=r['copied_notes'],nutrients=nutrients,**metadata)
+        return dict(entry_id=entry_id,version=entry['version'],revision=r['revision'],revision_id=r['id'],deleted=entry['deleted_at'] is not None,revision_deleted=metadata.get('change_reason')=='delete_entry',name=r['copied_name'],food_revision=r['food_revision_id'],quantity=None if r['quantity_scaled'] is None else Decimal(r['quantity_scaled'])/1000,basis=None if r['basis_scaled'] is None else Decimal(r['basis_scaled'])/1000,unit=r['unit'],local_date=r['local_date'],timezone=r['timezone'],occurred_at=r['occurred_at'],time_precision=r['time_precision'],created_at=r['created_at'],note=r['copied_notes'],nutrients=nutrients,**metadata)
 
     def diary_list(self, subject, start_date, end_date_exclusive, limit=50, offset=0):
         canonical_date(start_date);canonical_date(end_date_exclusive)
@@ -61,7 +61,7 @@ class DiaryRepository:
         if operation=='create_entry':
             required={'food_id','food_revision','quantity','unit','local_date','meal_type'}
             require(required<=set(p) and set(p)<=required|{'occurred_at','note','portion_id','multiplier'})
-            food=self.catalog_get(subject,p['food_id'],p['food_revision'])
+            text(p['food_revision']);food=self.catalog_get(subject,p['food_id'],p['food_revision'])
             require(food['basis_status']=='known')
             old=None;entry_id=uid();number=1
         elif operation=='update_entry':
@@ -72,7 +72,12 @@ class DiaryRepository:
             if old['version']!=p['expected_version']:raise CatalogError('conflict')
             changes=p['changes'];require(set(changes)<={'food_id','food_revision','quantity','unit','local_date','meal_type','occurred_at','note','portion_id','multiplier'})
             require(('food_id' in changes)==('food_revision' in changes))
-            p={key:old.get(key) for key in ('quantity','unit','local_date','meal_type','occurred_at','note')};p.update(changes)
+            if 'food_revision' in changes:text(changes['food_revision'])
+            p={key:old.get(key) for key in ('quantity','unit','local_date','meal_type','occurred_at','note','portion_id','multiplier')};p.update(changes)
+            # Unchanged full forms are metadata-only. Explicit free quantity changes
+            # detach a portion; explicit portions are authoritative over quantity.
+            if ('food_revision' in changes and changes['food_revision']!=old['food_revision']) or ('quantity' in changes and numeric(changes['quantity'])!=numeric(old['quantity'])):
+                if 'portion_id' not in changes:p.update(portion_id=None,multiplier=None)
             food=self.catalog_get(subject,p['food_id'],p['food_revision']) if 'food_id' in changes else None
             if food:require(food['basis_status']=='known')
             entry_id=old['entry_id'];number=old['version']+1
@@ -84,11 +89,15 @@ class DiaryRepository:
             require(instant.tzinfo is not None and instant.astimezone(ZoneInfo(timezone_name)).date().isoformat()==p['local_date'])
         basis=food['basis']['quantity'] if food else old['basis'];unit=food['basis']['unit'] if food else old['unit']
         numeric(p['quantity'],positive=True,maximum='1000000');require(p['unit']==unit)
-        require('multiplier' not in p or bool(p.get('portion_id')))
+        require(p.get('multiplier') is None or bool(p.get('portion_id')))
         if p.get('portion_id'):
-            require(food is not None) # Portion resolution always explicitly binds the selected food revision.
-            portion=self.catalog_portion_quantity(subject,food['food_id'],food['revision_id'],p['portion_id'],p.get('multiplier',1))
-            p.update(quantity=portion['quantity'],unit=portion['unit'])
+            # Keep immutable saved portion metadata on metadata-only edits, even
+            # after catalog changes. Explicit new selection resolves its revision.
+            if food is None and ('portion_id' in changes or 'multiplier' in changes):
+                food=self.catalog_get(subject,c.execute('SELECT food_id FROM food_revisions WHERE id=?',(old['food_revision'],)).fetchone()[0],old['food_revision'])
+            if food is not None:
+                portion=self.catalog_portion_quantity(subject,food['food_id'],food['revision_id'],p['portion_id'],p['multiplier'] if p.get('multiplier') is not None else 1)
+                p.update(quantity=portion['quantity'],unit=portion['unit'],multiplier=(p['multiplier'] if p.get('multiplier') is not None else 1))
         require(p['unit']==unit)
         amount=numeric(p['quantity'],positive=True,maximum='1000000');base=numeric(basis,positive=True,maximum='1000000')
         previous_meal=c.execute('SELECT meal_id FROM diary_entries WHERE id=?',(entry_id,)).fetchone() if old else None
@@ -129,14 +138,46 @@ class DiaryRepository:
         require(template['subject']==subject and template['actor']==proposal['actor_id'] and template['operation']=='delete_entry' and template['expected_version']==proposal['expected_version'] and template['expires_at']==proposal['expires_at'])
         if proposal['consumed_at']:raise CatalogError('conflict')
         if datetime.fromisoformat(template['expires_at'])<=datetime.now(timezone.utc):raise CatalogError('confirmation_expired')
+        requester=self.identity(template['actor'])
+        for scope in ('diary:read','diary:delete'):
+            if not requester or not requester.enabled or scope not in requester.scopes or not (requester.kind=='human' and requester.subject==subject or self.allows(template['actor'],subject,scope,datetime.now(timezone.utc))):raise CatalogError('forbidden')
         entry=self.diary_get_entry(subject,template['entry_id'])
         if entry['version']!=template['expected_version'] or entry['deleted']:raise CatalogError('conflict')
         old=c.execute('SELECT * FROM diary_entry_revisions WHERE id=?',(entry['revision_id'],)).fetchone();row=dict(old)
-        number=entry['version']+1;row.update(id=uid(),revision=number,actor_id=actor,created_at=datetime.now(timezone.utc).isoformat())
+        metadata=json.loads(old['reason']) if old['reason'].startswith('{') else dict(meal_type=entry['meal_type'])
+        metadata.update(change_reason='delete_entry',proposal_id=proposal_id)
+        number=entry['version']+1;row.update(id=uid(),revision=number,actor_id=actor,reason=canonical(metadata),created_at=datetime.now(timezone.utc).isoformat())
         c.execute('INSERT INTO diary_entry_revisions('+','.join(row)+') VALUES('+','.join('?' for _ in row)+')',tuple(row.values()))
         columns=[r[1] for r in c.execute('PRAGMA table_info(diary_snapshot_nutrients)')]
         c.execute('INSERT INTO diary_snapshot_nutrients SELECT ?,code,unit,definition,basis_scaled,consumed_scaled,consumed_exact,status,method,calculation_version FROM diary_snapshot_nutrients WHERE entry_revision_id=?',(row['id'],old['id']))
         c.execute('UPDATE diary_entries SET deleted_at=?,version=?,current_revision=? WHERE id=?',(datetime.now(timezone.utc).isoformat(),number,number,entry['entry_id']))
         c.execute('UPDATE confirmation_proposals SET confirmed_by=?,consumed_at=? WHERE id=?',(actor,datetime.now(timezone.utc).isoformat(),proposal_id))
         c.execute("INSERT INTO audit_events(actor_id,subject_id,operation,object_id,revision,result) VALUES(?,?,'diary:delete',?,?,'ok')",(actor,subject,entry['entry_id'],number))
-        return dict(entry_id=entry['entry_id'],revision=number,deleted=True)
+        c.execute("INSERT INTO audit_events(actor_id,subject_id,operation,object_id,revision,result) VALUES(?,?,'diary:confirm_proposal',?,?,?)",(actor,subject,proposal_id,number,canonical(dict(entry_id=entry['entry_id'],requester=template['actor']))))
+        return dict(entry_id=entry['entry_id'],revision=number,deleted=True,proposal_id=proposal_id)
+
+    def diary_pending_deletions(self,subject):
+        c=self.get_connection();result=[]
+        rows=c.execute("SELECT * FROM confirmation_proposals WHERE subject_id=? AND operation='delete_entry' AND consumed_at IS NULL AND expires_at>? ORDER BY expires_at,id LIMIT 200",(subject,datetime.now(timezone.utc).isoformat())).fetchall()
+        for row in rows:
+            original=c.execute("SELECT result FROM audit_events WHERE object_id=? AND subject_id=? AND operation='diary:delete_template'",(row['id'],subject)).fetchone()
+            if not original or original[0]!=row['immutable_payload']:continue
+            template=json.loads(original[0]);entry=self.diary_get_entry(subject,template['entry_id'])
+            if entry['deleted'] or entry['version']!=template['expected_version']:continue
+            result.append(dict(proposal_id=row['id'],expires_at=template['expires_at'],requester=dict(actor_id=template['actor']),entry=entry))
+        return dict(proposals=result)
+
+    def diary_reject_delete(self,subject,actor,proposal_id):
+        text(proposal_id);c=self.get_connection();identity=self.identity(actor)
+        if not identity or not identity.enabled or identity.kind!='human':raise CatalogError('forbidden')
+        row=c.execute('SELECT * FROM confirmation_proposals WHERE id=? AND subject_id=?',(proposal_id,subject)).fetchone()
+        if not row:raise CatalogError('not_found')
+        if row['consumed_at']:raise CatalogError('conflict')
+        if datetime.fromisoformat(row['expires_at'])<=datetime.now(timezone.utc):raise CatalogError('confirmation_expired')
+        original=c.execute("SELECT result FROM audit_events WHERE object_id=? AND subject_id=? AND operation='diary:delete_template'",(proposal_id,subject)).fetchone()
+        if not original or original[0]!=row['immutable_payload']:raise CatalogError('conflict')
+        template=json.loads(original[0]);entry=self.diary_get_entry(subject,template['entry_id'])
+        if entry['deleted'] or entry['version']!=template['expected_version']:raise CatalogError('conflict')
+        c.execute('UPDATE confirmation_proposals SET confirmed_by=?,consumed_at=? WHERE id=?',(actor,datetime.now(timezone.utc).isoformat(),proposal_id))
+        c.execute("INSERT INTO audit_events(actor_id,subject_id,operation,object_id,result) VALUES(?,?,'diary:reject_proposal',?,'rejected')",(actor,subject,proposal_id))
+        return dict(proposal_id=proposal_id,status='rejected')

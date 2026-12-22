@@ -56,6 +56,19 @@ async def main():
             assert json.loads(path.read_text())==receipt
             print('REAL_MCP_RESTART_REPLAY_PASS',flush=True)
         else:path.write_text(json.dumps(receipt))
+        if os.environ.get('HN_EXPECT_RESTART')!='true':
+            from ha_mcp._vendor.websockets.asyncio.client import connect
+            async with connect('ws://hn-p15-ha:8123/api/websocket') as ws:
+                await ws.recv();await ws.send(json.dumps({'type':'auth','access_token':auth['bob']['access_token']}));assert json.loads(await ws.recv())['type']=='auth_ok'
+                await ws.send(json.dumps({'id':1,'type':'hn_test/control','operation':'grant_delete'}));assert json.loads(await ws.recv())['success']
+            proposals={}
+            for choice in ('confirm','reject','expire'):
+                created=await request('diary/create_entry',{**mcp_payload,'idempotency_key':'p15f-'+choice})
+                proposed=await request('diary/delete_proposal',{'entry_id':created['data']['entry_id'],'expected_version':1,'idempotency_key':'p15f-'+choice})
+                assert 'data' in proposed,proposed
+                proposals[choice]=proposed['data']
+            Path('/fixture/p15f-proposals.json').write_text(json.dumps(proposals))
+            print('REAL_MCP_P15F_ORIGINAL_PROPOSALS_CREATED',flush=True)
         result=await request('diary/create_entry',{**mcp_payload,'quantity':125})
         assert result['error']['code']=='conflict',result
         denied=await request('diary/confirm_delete',{'proposal_id':proof['proposal'],'idempotency_key':'mcp-confirm'})

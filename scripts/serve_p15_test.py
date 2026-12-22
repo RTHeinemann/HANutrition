@@ -58,6 +58,17 @@ async def main():
             result='revoked'
         elif op=='reload':
             result=await hass.config_entries.async_reload(hass.config_entries.async_entries('hanutrition')[0].entry_id)
+        elif op in {'clock_future','clock_restore'}:
+            # Synthetic fixture clock only; production API has no expiry override.
+            import custom_components.hanutrition.diary as diary
+            from datetime import timedelta
+            class Future(datetime):
+                @classmethod
+                def now(cls,tz=None):return datetime.now(tz)+timedelta(minutes=11)
+            diary.datetime=Future if op=='clock_future' else datetime
+            result='clock-set'
+        elif op=='proposal_audit':
+            result=await current.worker(lambda:[dict(r) for r in current.db.get_connection().execute("SELECT actor_id,operation,object_id,revision,result FROM audit_events WHERE operation IN ('diary:delete_template','diary:confirm_proposal','diary:reject_proposal') ORDER BY rowid")])
         elif op=='inspect':
             result=await current.worker(lambda:dict(entries=current.db.get_connection().execute('SELECT count(*) FROM diary_entries').fetchone()[0],receipt_actor=current.db.get_connection().execute("SELECT actor_id FROM audit_events WHERE operation='diary:create_entry' AND object_id=(SELECT json_extract(result_reference,'$.entry_id') FROM command_receipts WHERE idempotency_key='transport-agent-entry' AND operation='diary/create_entry') LIMIT 1").fetchone()[0],mcp_actor=current.db.get_connection().execute("SELECT (SELECT actor_id FROM audit_events WHERE operation='diary:create_entry' AND object_id=(SELECT json_extract(result_reference,'$.entry_id') FROM command_receipts WHERE idempotency_key='mcp-own-entry' AND operation='diary/create_entry') LIMIT 1)").fetchone()[0]))
         else:result='unknown'

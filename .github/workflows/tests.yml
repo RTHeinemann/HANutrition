@@ -64,6 +64,8 @@ jobs:
             -v "$PWD/scripts:/checks:ro" -v "$PWD/.ha-p15-test:/fixture" \
             --entrypoint /app/.venv/bin/python ghcr.io/homeassistant-ai/ha-mcp@sha256:ac52bdc92f4b4c88f5aff85f5e1660860823d3486147f82b6726ea9b9d06cbe6 /checks/check_p15_mcp.py > .ha-p15-test/mcp.log 2>&1
           grep -E 'NATIVE_HAMCP|REAL_MCP_' .ha-p15-test/mcp.log
+          node scripts/check_p15f_browser.cjs
+          node scripts/check_p15f_time.cjs
           rm -f .ha-p15-test/ready
           docker restart hn-p15-ha
           for i in $(seq 1 60); do test -f .ha-p15-test/ready && curl -fsS "$HN_TEST_URL/" -o /dev/null && break; sleep 1; done
