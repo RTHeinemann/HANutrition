@@ -6,7 +6,7 @@ from mcp.client.stdio import stdio_client
 from websockets.asyncio.client import connect
 
 async def main():
-    root=Path(__file__).resolve().parents[1];fixture=root/'.ha-p15-test'
+    root=Path(__file__).resolve().parents[1];fixture=Path(os.environ.get('HN_TEST_FIXTURE',root/'.ha-p15-test'))
     auth=json.loads((fixture/'test-auth.json').read_text());base=os.environ['HN_TEST_URL']
     # Synthetic admin grants only; adapter itself has no grant tool.
     async with connect(base.replace('http','ws',1)+'/api/websocket') as ws:
@@ -57,6 +57,8 @@ async def main():
                 assert changed['error']['code']=='conflict' and before==await control('p151_counts')
                 (fixture/'p151a-proof.json').write_text(json.dumps(dict(barcode_conflict=barcode_conflict,variant_conflict=conflict,replay_entry=replay['entry'],changed=changed,counts=before),indent=2))
                 print('REAL_MCP_P151A_VARIANT_CONFLICT_WHOLE_COMMAND_RENAME_REPLAY_CONFLICT_PASS')
+                from check_p151b_mcp import check_conflicts
+                await check_conflicts(tool,control,fixture)
             refs=dict(food_id=whole['food']['food_id'],whole=whole['entry'],half=half['entry'],half_kcal=500)
             proof=fixture/'p151-proof.json'
             if os.environ.get('HN_EXPECT_RESTART')=='true':assert json.loads(proof.read_text())==refs;print('REAL_MCP_P151_RESTART_PERSISTENCE_PASS')

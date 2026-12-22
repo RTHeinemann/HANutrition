@@ -1,0 +1,126 @@
+{
+  "personal_conflict": {
+    "status": "needs_selection",
+    "candidates": [
+      {
+        "food_id": "2b168675-fb28-4259-a2ae-04a454356a42",
+        "revision_id": "3f36b513-620a-4078-86b7-1fb76bc3e23e",
+        "revision": 1,
+        "name": "F32Persönlich",
+        "brand": "ReviewF32",
+        "barcode": null,
+        "visibility": "private",
+        "personal": {
+          "favorite": false
+        },
+        "owner": {
+          "subject_id": "655acc10-c486-48e8-a0cf-f1fb3a0e9ddd",
+          "is_self": true
+        },
+        "requested_identity": {
+          "name": "F32Persönlich",
+          "brand": "ReviewF32",
+          "barcode": null
+        },
+        "variant": {
+          "diameter_cm": 24
+        },
+        "requested_variant": {
+          "diameter_cm": 24
+        },
+        "product_portions": [],
+        "personal_portions": [
+          {
+            "label": "Ganze Pizza",
+            "quantity": 400.0,
+            "unit": "g",
+            "conversion_source": "Synthetic personal portion",
+            "id": "1cbef1a4-2e05-414e-90d4-46dbe4d88e83",
+            "format_version": 1,
+            "origin_revision_id": "3f36b513-620a-4078-86b7-1fb76bc3e23e",
+            "bound_revision_ids": [
+              "3f36b513-620a-4078-86b7-1fb76bc3e23e"
+            ],
+            "retired": false,
+            "food_revision_id": "3f36b513-620a-4078-86b7-1fb76bc3e23e",
+            "selectable": true,
+            "status": "current"
+          }
+        ],
+        "requested_portions": [
+          {
+            "label": "Ganze Pizza",
+            "quantity": 650,
+            "unit": "g",
+            "conversion_source": "Synthetic personal portion"
+          }
+        ],
+        "matched_queries": [
+          "F32Persönlich"
+        ],
+        "differences": [
+          "personal_portion_conflict"
+        ]
+      }
+    ]
+  },
+  "personal_counts": {
+    "before": {
+      "foods": 56,
+      "diary_entries": 2
+    },
+    "after": {
+      "foods": 56,
+      "diary_entries": 2
+    }
+  },
+  "brand_conflict": {
+    "status": "needs_selection",
+    "candidates": [
+      {
+        "food_id": "cadee96a-71ba-4d4f-bbe7-67795a8a7495",
+        "revision_id": "9d61d8ed-896d-4f4a-a28f-6e5e4707793a",
+        "revision": 1,
+        "name": "F33Haferdrink",
+        "brand": "Marke A",
+        "barcode": "00111111",
+        "visibility": "private",
+        "personal": {
+          "favorite": false
+        },
+        "owner": {
+          "subject_id": "655acc10-c486-48e8-a0cf-f1fb3a0e9ddd",
+          "is_self": true
+        },
+        "requested_identity": {
+          "name": "F33Orangensaft",
+          "brand": "Marke B",
+          "barcode": "00111111"
+        },
+        "variant": {},
+        "requested_variant": {},
+        "product_portions": [],
+        "personal_portions": [],
+        "requested_portions": [],
+        "matched_queries": [],
+        "differences": [
+          "brand_conflict"
+        ]
+      }
+    ]
+  },
+  "brand_counts": {
+    "before": {
+      "foods": 57,
+      "diary_entries": 2
+    },
+    "after": {
+      "foods": 57,
+      "diary_entries": 2
+    }
+  },
+  "compatible_half": {
+    "quantity": 200.0,
+    "energy_kcal": 500.0
+  }
+}

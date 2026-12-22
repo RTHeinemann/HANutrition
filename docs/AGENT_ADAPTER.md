@@ -106,6 +106,23 @@ UI zeigt fälschlich Willkommen. Erwartung: lesbares Tagebuch anzeigen, kein
 Onboarding aufgrund Cleanupfehler. In P1.5.1a ausdrücklich NICHT implementiert.
 
 ### Geprüfte Nichttreffer / neue Varianten
+F32/F33: `needs_selection` berücksichtigt auch auswählbare persönliche Portionen.
+Bei gleichem normalisiertem Label blockieren abweichende Menge oder Einheit
+automatisches Reuse. Kandidaten trennen `product_portions`, `personal_portions`
+(mit `selectable`/`status`/Revisionsbindung) und angefragte **Produktportionen**
+in `requested_portions`. Stale/retired/unbound sind keine aktive Auswahl und
+verursachen keinen aktiven Portionskonflikt; sie werden nicht reaktiviert.
+Kompatible Portionen und persönliche Multiplikatoren bleiben unverändert nutzbar.
+
+Identischer Barcode überstimmt keine ausdrücklich verschiedene Marke:
+`differences` enthält dann `brand_conflict`, die vorhandene Identität steht in
+`name`/`brand`/`barcode`, die angefragte in `requested_identity`.
+`personal_portion_conflict` kennzeichnet entsprechend einen persönlichen
+Portionswiderspruch. Ohne Klärung keine automatische Buchung, Änderung oder
+Neuanlage. Fehlende Marken und normalisierte Schreibweisen bleiben zulässig;
+der Barcode verlangt keine allgemeine Namensgleichheit. Eine fachlich neue
+Auswahl ist eine neue Intention mit neuer `command_id`, kein geänderter Retry.
+
 `spec.rejected_candidates` ist optional ausschließlich für Ensure/Create-Tool:
 Mapping `{food_id:revision_id}` aus der tatsächlich geprüften Kandidatenliste.
 Agent darf diese IDs erst nach Fooddetails/Variantenvergleich als unpassend
