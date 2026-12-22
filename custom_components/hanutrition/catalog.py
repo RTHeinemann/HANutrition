@@ -170,41 +170,40 @@ class CatalogRepository:
         c.execute('INSERT INTO food_revision_details VALUES(?,?,NULL,NULL)',(revision,category))
         return food,revision
 
+    @atomic
     def catalog_update(self, subject, food, expected_version, **changes):
         validate_request('update',dict(food=food,expected_version=expected_version,**changes))
         # Ownership and expected_version checked in same write transaction as revision.
-        from .storage import transaction
-        with transaction(self.get_connection()):
-            header=self._owned(subject,food,expected_version)
-            if header['visibility']=='public_import': raise CatalogError('not_found')
-            old=self.catalog_get(subject,food,archived=True)
-            if set(changes)-{'name','nutrients','portions','metadata','basis','unit','category'}: raise CatalogError('validation_error')
-            if 'name' in changes and (not isinstance(changes['name'],str) or not changes['name'].strip()): raise CatalogError('validation_error')
-            if (changes.get('metadata') or {}).get('barcode') is not None and not isinstance(changes['metadata']['barcode'],str): raise CatalogError('validation_error')
-            provided_values='nutrients' in changes
-            values=changes.pop('nutrients',None)
-            legacy=self._legacy_lineage(food)
-            if values is not None:
-                merged={k:dict(v) for k,v in old['nutrients'].items()}
-                for code,item in values.items():
-                    original=old['nutrients'].get(code,{})
-                    if 'legacy_exact' in item and item['legacy_exact']!=original.get('legacy_exact'):
-                        raise CatalogError('Read-only evidence')
-                    # Omitted fields are untouched; explicit status=missing removes a value.
-                    merged[code]={**item,'legacy_exact':original.get('legacy_exact')}
-                values=merged
-            if values is not None and self._same_nutrients(values,old['nutrients']): values=None
-            if values is not None and legacy: raise CatalogError('Individual nutrient review required')
-            if legacy and (('basis' in changes and scaled(changes['basis'],positive=True,maximum='1000000')!=scaled(old['basis']['quantity'],positive=True,maximum='1000000')) or ('unit' in changes and changes['unit']!=old['basis']['unit'])):
-                raise CatalogError('Explicit human basis confirmation required')
-            if not provided_values and (('basis' in changes and Decimal(str(changes['basis']))!=old['basis']['quantity']) or ('unit' in changes and changes['unit']!=old['basis']['unit'])):
-                raise CatalogError('Explicit nutrient values required for basis change')
-            if values is None:
-                values=old['nutrients']
-            else:
-                checked=nutrients_complete({k:{field:v for field,v in item.items() if field!='legacy_exact'} for k,item in values.items()})
-                values={k:{**item,'legacy_exact':values[k].get('legacy_exact')} for k,item in checked.items()}
-            return self.revise_food.__wrapped__(self,food,expected_version,changes.pop('name',old['name']),values,**changes)
+        header=self._owned(subject,food,expected_version)
+        if header['visibility']=='public_import': raise CatalogError('not_found')
+        old=self.catalog_get(subject,food,archived=True)
+        if set(changes)-{'name','nutrients','portions','metadata','basis','unit','category'}: raise CatalogError('validation_error')
+        if 'name' in changes and (not isinstance(changes['name'],str) or not changes['name'].strip()): raise CatalogError('validation_error')
+        if (changes.get('metadata') or {}).get('barcode') is not None and not isinstance(changes['metadata']['barcode'],str): raise CatalogError('validation_error')
+        provided_values='nutrients' in changes
+        values=changes.pop('nutrients',None)
+        legacy=self._legacy_lineage(food)
+        if values is not None:
+            merged={k:dict(v) for k,v in old['nutrients'].items()}
+            for code,item in values.items():
+                original=old['nutrients'].get(code,{})
+                if 'legacy_exact' in item and item['legacy_exact']!=original.get('legacy_exact'):
+                    raise CatalogError('Read-only evidence')
+                # Omitted fields are untouched; explicit status=missing removes a value.
+                merged[code]={**item,'legacy_exact':original.get('legacy_exact')}
+            values=merged
+        if values is not None and self._same_nutrients(values,old['nutrients']): values=None
+        if values is not None and legacy: raise CatalogError('Individual nutrient review required')
+        if legacy and (('basis' in changes and scaled(changes['basis'],positive=True,maximum='1000000')!=scaled(old['basis']['quantity'],positive=True,maximum='1000000')) or ('unit' in changes and changes['unit']!=old['basis']['unit'])):
+            raise CatalogError('Explicit human basis confirmation required')
+        if not provided_values and (('basis' in changes and Decimal(str(changes['basis']))!=old['basis']['quantity']) or ('unit' in changes and changes['unit']!=old['basis']['unit'])):
+            raise CatalogError('Explicit nutrient values required for basis change')
+        if values is None:
+            values=old['nutrients']
+        else:
+            checked=nutrients_complete({k:{field:v for field,v in item.items() if field!='legacy_exact'} for k,item in values.items()})
+            values={k:{**item,'legacy_exact':values[k].get('legacy_exact')} for k,item in checked.items()}
+        return self.revise_food.__wrapped__(self,food,expected_version,changes.pop('name',old['name']),values,**changes)
 
     @atomic
     def catalog_archive(self, subject, food, expected_version, archived=True):

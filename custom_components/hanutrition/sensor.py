@@ -58,16 +58,29 @@ class PersonalCaloriesSensor(SensorEntity):
                 # State publication is human opt-in only, not an agent grant.
                 if identity.kind != "human" or identity.subject != self.subject:
                     return
-                row = await resolved(runtime.authorizer.identities.legacy_row(self.subject))
-                if not isinstance(row, int) or row <= 0:
-                    return
+                legacy_row = await resolved(runtime.authorizer.identities.legacy_row(self.subject))
                 def read():
-                    from datetime import date
-                    result = runtime.db.get_connection().execute(
-                        "SELECT COALESCE(SUM(e.calories),0) FROM meals m "
-                        "JOIN food_entries e ON e.meal_id=m.id WHERE m.user_id=? AND m.meal_date=?",
-                        (row, date.today().isoformat())).fetchone()
-                    return float(result[0])
+                    from datetime import datetime
+                    from zoneinfo import ZoneInfo
+                    zone=getattr(getattr(self.hass,'config',None),'time_zone','UTC')
+                    day=datetime.now(ZoneInfo(zone)).date().isoformat()
+                    db=runtime.db;c=db.get_connection()
+                    subject=self.subject
+                    if not c.execute('SELECT 1 FROM subjects WHERE id=?',(subject,)).fetchone():
+                        # Trusted legacy identity adapter supplies the bound row; never
+                        # accept a display name as a binding.
+                        row=legacy_row
+                        target=c.execute('SELECT id FROM subjects WHERE legacy_user_id=?',(row,)).fetchone()
+                        if not target:return None
+                        subject=target[0]
+                    metric=db.diary_day_summary(subject,day)['metrics']['energy_kcal']
+                    self._attr_extra_state_attributes={'quality':'known_partial' if metric['known_sum'] is not None else 'legacy_unverified','complete':metric['complete']}
+                    if metric['known_sum'] is not None:return metric['known_sum']
+                    # Compatibility evidence only, explicitly unverified; never
+                    # promoted to the application's known_sum or used in new entries.
+                    values=c.execute("SELECT n.consumed_exact FROM diary_entries e JOIN diary_entry_revisions r ON r.entry_id=e.id AND r.revision=e.current_revision JOIN diary_snapshot_nutrients n ON n.entry_revision_id=r.id WHERE e.subject_id=? AND r.local_date=? AND e.deleted_at IS NULL AND n.code='energy_kcal' AND n.status='legacy_unverified' AND n.consumed_exact IS NOT NULL",(subject,day)).fetchall()
+                    from decimal import Decimal
+                    return sum(Decimal(r[0]) for r in values) if values else None
                 self._attr_native_value = await runtime.worker(read)
                 self._attr_available = True
             except AccessDenied:

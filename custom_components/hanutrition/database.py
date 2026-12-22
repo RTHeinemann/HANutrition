@@ -9,6 +9,7 @@ import logging
 from .storage import atomic, transaction, inspect_version, VERSION
 from .persistence import Repository, install, scaled
 from .catalog import CatalogRepository
+from .diary import DiaryRepository
 from . import migration
 from .integrity import protections, validate_dates, validate_structure
 from pathlib import Path
@@ -74,7 +75,7 @@ FOOD_DATABASE: Dict[str, Dict[str, Any]] = {
 }
 
 
-class NutritionDatabase(CatalogRepository, Repository):
+class NutritionDatabase(DiaryRepository, CatalogRepository, Repository):
     """SQLite database for nutrition tracking."""
     
     def __init__(self, db_path: str, db_dir: str):
