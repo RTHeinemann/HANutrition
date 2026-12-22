@@ -112,6 +112,15 @@ def test_ensure_existing_known_and_scopes(modules,tmp_path):
         hass=NS(auth=NS(async_get_user=AsyncMock(return_value=NS(is_active=True,groups=[]))),config=NS(time_zone='Europe/Berlin'))
         result=await rt.application.execute(hass,NS(user_id='agent'),a,'foods/ensure',name='No grant',nutrients={},idempotency_key='deny')
         assert result['error']['code']=='forbidden'
+        grant=await rt.worker(rt.db.grant,'agent',a,'foods:write',datetime(2999,1,1,tzinfo=timezone.utc))
+        payload=dict(name='Grant replay',nutrients={},idempotency_key='replay')
+        assert 'data' in await rt.application.execute(hass,NS(user_id='agent'),a,'foods/ensure',**payload)
+        await rt.worker(rt.db.revoke,grant)
+        assert (await rt.application.execute(hass,NS(user_id='agent'),a,'foods/ensure',**payload))['error']['code']=='forbidden'
+        other=await rt.worker(rt.db.create_subject)
+        hidden,_=await rt.worker(lambda:rt.db.catalog_create(other,'Hidden private',{}))
+        visible=await call('foods/ensure',name='Hidden private',nutrients={},idempotency_key='private')
+        assert visible['data']['status']=='created' and visible['data']['food']['food_id']!=hidden
     asyncio.run(fixture(modules,tmp_path,check))
 
 def test_ensure_all_pages_and_two_connections(modules,tmp_path):

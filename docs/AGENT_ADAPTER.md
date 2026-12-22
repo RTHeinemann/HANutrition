@@ -1,0 +1,103 @@
+# Separat betreibbarer Agentenadapter (P1.5.1)
+
+HA bleibt LLM-unabhängig. Paket `agent_adapter`, Python>=3.12,
+offizielles MCP SDK und websockets; keine HA-/SQLite-Abhängigkeit.
+`pip install ./agent_adapter` in EIGENER venv, Start `hanutrition-agent` (stdio).
+Nicht in HA-Python installieren. `scripts/p15_mcp_adapter.py` bleibt historischer
+isolierter Testprototyp, nicht der neue wartbare Einstieg.
+
+## Anschluss OpenClaw/Jarvis (nur Anleitung, keine Konfigänderung)
+Einen separaten stdio-MCP-Prozess mit obigem Executable registrieren (über den
+MCP-Anschluss der jeweiligen Installation). Umgebung sicher bereitstellen:
+- HN_HA_URL: erreichbare HA-Basis-URL; HTTPS außerhalb isolierter Tests.
+- HN_HA_TOKEN: Token einer getrennten technischen HA-Identität, nie Nutzertoken
+  automatisch zum Chatnutzer erklären. Kein Token in Git/Kommandozeilenargumenten.
+- HN_SUBJECTS: kommaseparierte explizite Subject-Allowlist; leer verweigert alles.
+- HN_FOOD_WRITES=true und HN_DIARY_WRITES=true: unabhängig, default beide false.
+Serverseitig muss der menschliche Owner/Administrator die technische Identität
+und explizite Grants bereits zulässig provisioniert haben. Adapter hat keine
+Grant-, Share-, Archive-, Delete- oder Bestätigungstools und verändert keine
+OpenClaw-/HA-Konfiguration. Anleitung [Agentenablauf](AGENT_INSTRUCTIONS.md) dem
+Jarvis-Agenten separat bereitstellen. Keine aktive PROD-Anbindung hier erfolgt.
+
+## Gemeinsamer Vertrag
+Jedes Tool benötigt subject (Allowlist UND serverseitige Autorisierung).
+read: foods:read bzw diary:read. Foodwrites zusätzlich foods:write, ensure und
+add_portion benötigen beide foods-Scopes. Diarywrites diary:write. HA-Aktivität,
+Read-only, Grantablauf/Revoke werden für jeden Aufruf erneut geprüft.
+
+Normale Responses: bestehender v1-Envelope mit data oder error.code.
+Workflow: status + Food-/Entryreferenzen, ggf. Teilfehler/resume.
+Fehler: forbidden/unauthorized, validation_error, not_found, conflict,
+stale_cursor, transport_unavailable. Letzterer bedeutet Ausgang unbekannt,
+Retry ausschließlich mit identischer Nutzlast/Schlüssel. Keine impliziten Retries.
+Writes benötigen persistenten idempotency_key (Workflow leitet zwei SHA256-
+Schrittkeys aus command_id ab); anderer Payload unter gleichem Key → conflict.
+Separate technische IDs/Keys für andere Nutzerintentionen. Keine zweite DB.
+
+## Werkzeuge (Input ohne gemeinsames subject)
+Alle unten aufgeführten Felder sind Pflicht, außer ausdrücklich optional.
+
+- **nutrition_capabilities**(): erlaubte/unterstützte Operationen und HA-Zone;
+  Recht registrierte aktive Identität. Beispiel `{}` → `{data:{operations:[…]}}`.
+- **nutrition_search_foods**(queries:list[str]): alle Seiten jeder Suchform,
+  foods:read. `{queries:["","Peragia","Pizzeria"]}` →
+  `{data:{candidates:[{food_id,revision_id,name,brand,…}],complete:true}}`.
+  Fehler bricht gesamte Suche ab, keine unvollständige Erfolgsliste.
+- **nutrition_get_food**(food_id,revision): foods:read, konkrete Revision.
+  `{food_id:"F",revision:"R"}` → `{data:{food_id:"F",revision_id:"R",…}}`.
+- **nutrition_create_food**(spec,evidence,command_id): ensure statt blindem Create,
+  foods:read+write. spec entspricht foods/create (name,nutrients Pflicht;
+  basis/unit/portions/metadata/category optional). evidence={kind:label|estimate,
+  source,captured_at}; estimate verlangt estimated+method für jeden Nichtmissingwert.
+  `{spec:{name:"Pizza",nutrients:{}},evidence:{kind:"label",source:"Etikett",
+  captured_at:"2026-12-22"},command_id:"intent"}` →
+  `{data:{status:"created"|"reused",food:{…}}}` oder needs_selection+candidates.
+  Unmittelbar vor Create erneute vollständige sichtbare Suche unter BEGIN IMMEDIATE;
+  parallele semantisch gleiche Anlagen werden wiederverwendet, keine Überschreibung.
+- **nutrition_add_personal_portion**(food_id,portion,idempotency_key): foods:read+write.
+  portion={label,quantity,unit:g|ml,conversion_source}; append statt replace.
+  `{food_id:"F",portion:{label:"Teller",quantity:300,unit:"g",
+  conversion_source:"gemessen"},idempotency_key:"p1"}` → `{data:{portion:{id,…},food_revision}}`.
+- **nutrition_food_preferences**(payload): foods:write; bestehender PATCH-Vertrag,
+  payload={food_id,idempotency_key,favorite?/aliases?/portions?}. Beispiel
+  `{payload:{food_id:"F",favorite:true,idempotency_key:"fav"}}` → `{data:null}`.
+  portions ersetzt aktive persönliche Auswahl; zum Ergänzen append-Tool vorziehen.
+- **nutrition_portion_quantity**(payload): foods:read;
+  `{payload:{food_id:"F",revision:"R",portion_id:"P",multiplier:0.5}}` →
+  `{data:{quantity:200,unit:"g",food_revision_id:"R"}}`. Keine Clientrechnung.
+- **nutrition_log_meal**(payload): diary:write; Pflicht food_id,food_revision,
+  quantity,unit,local_date,meal_type,idempotency_key; optional portion_id,multiplier,
+  occurred_at,note. Beispiel `{payload:{food_id:"F",food_revision:"R",quantity:400,
+  unit:"g",local_date:"2026-12-22",meal_type:"lunch",idempotency_key:"meal"}}`
+  → `{data:{entry_id,revision,revision_id}}`.
+- **nutrition_update_entry**(payload): diary:write;
+  `{payload:{entry_id:"E",expected_version:1,changes:{note:"Korrektur"},
+  idempotency_key:"edit"}}` → neue Revisionsreferenz; alte Version conflict.
+- **nutrition_list_entries**(payload): diary:read;
+  `{payload:{start_date:"2026-12-22",end_date_exclusive:"2026-12-23",limit:50}}`
+  → `{data:{entries:[…],has_more,…},next_cursor?}`; Folgeseite payload.cursor.
+- **nutrition_get_entry**(entry_id): diary:read;
+  `{entry_id:"E"}` → `{data:{quantity,nutrients,…}}`.
+- **nutrition_get_day_summary**(local_date): diary:read;
+  `{local_date:"2026-12-22"}` → `{data:{metrics:{protein:{known_sum,…}},…}}`.
+- **nutrition_capture_meal**(spec,evidence,meal,command_id,queries? optional):
+  durchsucht vollständig, verwendet eindeutigen exakten Treffer, andernfalls
+  atomarer Ensure. meal wie Create ohne Foodreferenzen/Key, optional portion_label
+  statt portion_id. `{spec:…,evidence:…,meal:{portion_label:"Ganze Pizza24cm",
+  multiplier:0.5,local_date:"2026-12-22",meal_type:"lunch"},command_id:"intent2"}`
+  → `{status:"booked",food_status,food,entry,summary}`. Mehrdeutig: needs_selection,
+  falsche Portion: food_ready_needs_portion, Schreibdeny: food_ready_diary_failed
+  mit unverändertem resume.payload für log_meal. Summaryfehler nach erfolgreicher
+  Buchung: booked_summary_unavailable, niemals erneute Buchung mit neuem Key.
+
+## Qualität / Größen / Grenzen
+100g/100ml bleiben bestehender Vertrag. Kein DDL/keine Migration. Pro-Portion-Werte
+OHNE Gewicht können nicht als bestätigte Grammbasis dargestellt werden; Gewicht
+rückfragen oder explizit estimated-Masse in conversion_source und JEDEM method
+mit Unsicherheit dokumentieren. 24cm niemals in g umdeuten. Methoden und evidence
+werden in bestehender Provenienz abgelegt, Actor über persistente Receipts gebunden.
+Originalbilder werden nicht gespeichert. Kein automatischer Visiondienst.
+
+F26: Definition im Auftrag/Repo/der verfügbaren Historie nicht auffindbar. Als
+**offener nicht definierter Reviewpunkt** beibehalten, kein erfundener Inhalt/Fix.

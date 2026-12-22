@@ -50,7 +50,7 @@ async def main():
             connection.send_error(msg['id'],'forbidden','forbidden');return
         current=hass.data['hanutrition']['runtime'];op=msg['operation']
         if op.startswith('grant_'):
-            scope={'grant_read':'diary:read','grant_write':'diary:write','grant_delete':'diary:delete','grant_foodread':'foods:read'}[op]
+            scope={'grant_read':'diary:read','grant_write':'diary:write','grant_delete':'diary:delete','grant_foodread':'foods:read','grant_foodwrite':'foods:write'}[op]
             await current.worker(current.db.grant,state['agent']['actor'],state['alice']['subject'],scope,datetime(2999,1,1,tzinfo=timezone.utc));result='granted'
         elif op=='revoke':
             grants=await current.worker(lambda:[r[0] for r in current.db.get_connection().execute('SELECT id FROM access_grants WHERE actor_id=?',(state['agent']['actor'],))])

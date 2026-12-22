@@ -132,3 +132,10 @@ zusätzlich in `data.next_cursor`. Neue persönliche Flows verwenden keine Legac
   Normale UI zeigt solche Originale getrennt. Ungebundene Legacy-Subjects werden
   weiterhin nicht automatisch registriert/übernommen. Größere Legacy-Bearbeitung
   und vollständige Historienoberfläche bleiben separates Folgepaket.
+
+## P1.5.1 Agenten-Foodverwaltung
+Additiv `foods/ensure` (Createpayload, read+write, atomarer vollständiger Recheck,
+created/reused/needs_selection) und `foods/add_portion` (food_id, portion,
+idempotency_key; read+write; persönliches append). Gleicher autorisierter
+Anwendungsdienst und persistente Receipts. Keine Migration und keine Änderung
+historischer Diarysnapshots. [Tool-/Retryvertrag](AGENT_ADAPTER.md).
