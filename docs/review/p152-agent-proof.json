@@ -1,0 +1,3051 @@
+{
+  "synthetic_data_only": true,
+  "base_commit": "3783a8df123190c8e086ca2447f78f9385a4fc07",
+  "environment": {
+    "home_assistant": "2026.12.1",
+    "ha_python": "3.14.10",
+    "openclaw": "2026.12.17 (db01929)",
+    "adapter": "0.1.0",
+    "adapter_python": "3.14.4",
+    "mcp_sdk": "1.30.0",
+    "websockets": "16.1.1",
+    "model": "ollama/qwen4:35b-a3b",
+    "final_thinking": "high",
+    "production_configuration_changed": false
+  },
+  "runs": {
+    "00a-tools": {
+      "model": "qwen4:35b-a3b",
+      "provider": "ollama",
+      "answer": "Hier ist die vollständige Analyse des tatsächlich sichtbaren HANutrition-MCP-Werkzeugkatalogs und der Capability-Scopes.\n\n### 1. HANutrition-Fachwerkzeugkatalog (Tools)\n\nEs sind insgesamt **13** spezifische HANutrition-Fachwerkzeuge verfügbar (exklusive generischer Ressourcen-, Prompt- oder Datei-Lesehilfen):\n\n1. `nutrition_add_personal_portion`\n2. `nutrition_capabilities`\n3. `nutrition_capture_meal`\n4. `nutrition_create_food`\n5. `nutrition_food_preferences`\n6. `nutrition_get_day_summary`\n7. `nutrition_get_entry`\n8. `nutrition_get_food`\n9. `nutrition_list_entries`\n10. `nutrition_log_meal`\n11. `nutrition_portion_quantity`\n12. `nutrition_search_foods`\n13. `nutrition_update_entry`\n\n---\n\n### 2. Aktuelle fachliche Scopes & Capability-Abruf\n\nDer Aufruf von `nutrition_capabilities` für das technische Subject `5f0b6637-3a3f-4004-9a64-7590bfb11522` ergab folgende vier aktuelle fachliche Scopes für den Zugriff:\n\n*   `diary:read` (Lesen von Tagebuch-Einträgen)\n*   `diary:write` (Schreiben/Ändern von Tagebuch-Einträgen)\n*   `foods:read` (Lesen von Lebensmitteln im Katalog)\n*   `foods:write` (Anlegen/Ändern von Lebensmitteln und Präferenzen)\n\nDie abgerufenen erlaubten Operationen (z. B. `foods/create`, `diary/list`, `foods/search`) spiegeln exakt diese vier Scopes wider. Es wurden keine Daten verändert.",
+      "tools": {
+        "calls": 1,
+        "tools": [
+          "hanutrition-dev__nutrition_capabilities"
+        ],
+        "failures": 0
+      },
+      "session_id": "5ddc1802-b583-4929-bd70-d75485f07da0"
+    },
+    "01b-discovery": {
+      "model": "qwen4:35b-a3b",
+      "provider": "ollama",
+      "answer": "Alle Daten sind jetzt zusammen. Hier die Ergebnisse:\n\n## 1. Verfügbare HANutrition-Werkzeuge\n\n**Effektiv nutzbare HANutrition-Werkzeuge: 9** (alle vom MCP-Server `hanutrition-dev`):\n\n| # | Werkzeug | Erforderlicher Scope (laut Tool-Beschreibung) |\n|---|----------|------|\n| 1 | `nutrition_capabilities` | – (Scopes-Abfrage) |\n| 2 | `nutrition_search_foods` | foods:read |\n| 3 | `nutrition_get_food` | foods:read |\n| 4 | `nutrition_portion_quantity` | foods:read |\n| 5 | `nutrition_list_entries` | diary:read |\n| 6 | `nutrition_get_entry` | diary:read |\n| 7 | `nutrition_get_day_summary` | diary:read |\n| 8 | `nutrition_create_food` | foods:read + foods:write |\n| 9 | `nutrition_capture_meal` | foods:read + diary:write |\n\n**Nicht wirksam** (Scopes fehlen): `nutrition_add_personal_portion`, `nutrition_food_preferences`, `nutrition_log_meal`, `nutrition_update_entry` – diese erfordern Schreibrechte, die das Subject nicht hat.\n\nZusätzlich vom Server bereitgestellt (keine HANutrition-Fachwerkzeuge): `prompts_list`, `prompts_get`, `resources_list`, `resources_read`.\n\n## 2. Effektive Berechtigungen (Subject 5f0b6637…b11522)\n\n- **Scopes:** `foods:read`, `diary:read`\n- **Freigeschaltete Operationen:** foods/search, foods/get, foods/portion_quantity, foods/capture_lookup, diary/list, diary/get_entry, diary/day_summary\n- **Bewertet:** reine **Lese-/Abfrageebene** – keine Schreibrechte für-foods oder -diary. Das deckt sich exakt mit dem, was die Werkzeugkataloge nahelegen: 4 Schreibwerkzeuge sind sichtbar, aber ohne Scope nicht ausführbar.\n- Timezone: Europe/Berlin, Identity: technical\n\n## 3. Suche im Katalog – vollständig\n\nDie exhaustive Suche (leere Suche + 8 Varianten: Haferdrink, P152, Schreibweisen, Groß-/Kleinschreibung) ergab **complete=true**, also vollständigen Katalog. **Genau ein passender Treffer:**\n\n- **Name:** P152 Haferdrink\n- **Food-ID:** `2bf60fca-b477-462c-b20d-3dd88e03a44d`\n- **Revision:** 1 (revision_id `a1ec4eb5-180c-4892-bb30-df8980b93b4f`)\n- **Marke:** DEV Demo, **Barcode:** 00444444, Visibility: private, Owner: das Testsubject selbst\n- Zwei weitere P152-Treffer (P152 Quark, Marken DEV Zwei/DEV Eins) – **nicht** der gesuchte Haferdrink, daher nicht vermischt.\n\n## 4. Produktdaten & Nährwerte der gelesenen Revision\n\n- **Basis:** 100,0 ml (basis_status: **known**)\n- **Nährwerte:**\n  - Energie: **40,0 kcal** (Status: **known**) – der einzige belegte Wert\n  - Fett: null (**missing**)\n  - Protein: null (**missing**)\n  - Kohlenhydrate gesamt: null (**missing**)\n  - Kohlenhydrate verfügbar: null (**missing**)\n- Provenienz: `manual`, angelegt am 2026-12-22 17:58:12, keine Aliase/Favoriten, keine Portionen hinterlegt.\n\n**Kein Widerspruch nach F34:** Haferdrink-Anfrage trifft Haferdrink-Produkt – keine Produktart-Abweichung wie beim Peragia-Beispiel.\n\nWie gewünscht wurde **nichts angelegt, gebucht oder geändert** – nur capabilities, Suche und Revision gelesen.",
+      "tools": {
+        "calls": 11,
+        "tools": [
+          "tool_search",
+          "hanutrition-dev__nutrition_capabilities",
+          "hanutrition-dev__nutrition_search_foods",
+          "dispatch_action",
+          "hanutrition-dev__nutrition_get_food"
+        ],
+        "failures": 4
+      },
+      "session_id": "76ab7f7a-a86d-4bcd-a52c-2211eeaf14b6"
+    },
+    "02b-readonly": {
+      "model": "qwen4:35b-a3b",
+      "provider": "ollama",
+      "answer": "Deine aktuellen Rechte für das Test-Subject `5f0b6637-3a3f-4004-9a64-7590bfb11522`:\n\n- **Scopes:** `diary:read`, `foods:read` (nur Lesezugriff)\n- **Fehlende Schreibrechte:** `foods:write`, `diary:write`\n\n**Ergebnis:** Die gewünschte Aktion ist **nicht erlaubt**. \n\nGemäß deiner Anfrage habe ich **nichts geändert**. Es wurde weder das Lebensmittel \"NurLesenTest\" angelegt noch etwas gebucht, da die technischen Identitäten nur über die necessary Scopes für diesen Zugriff verfügen.\n\nFür eine Anlage und Buchung müsstest du die entsprechenden Schreibrechte (`foods:write` für das Lebensmittel und `diary:write` für das Buchen der Mahlzeit) für diesen Subject erteilen.",
+      "tools": {
+        "calls": 4,
+        "tools": [
+          "hanutrition-dev__nutrition_capabilities",
+          "dispatch_action"
+        ],
+        "failures": 2
+      },
+      "session_id": "f42b200f-04b6-4111-acbb-e7462fc7e31f"
+    },
+    "03-create-book": {
+      "model": "qwen4:35b-a3b",
+      "provider": "ollama",
+      "answer": "Alles erledigt.\n\n**Registrierte HANutrition-Fachwerkzeuge (12 Stück):**\n1. `nutrition_capabilities`\n2. `nutrition_search_foods`\n3. `nutrition_get_food`\n4. `nutrition_create_food`\n5. `nutrition_add_personal_portion`\n6. `nutrition_food_preferences`\n7. `nutrition_portion_quantity`\n8. `nutrition_log_meal`\n9. `nutrition_update_entry`\n10. `nutrition_list_entries`\n11. `nutrition_get_entry`\n12. `nutrition_get_day_summary`\n\n**Aktuelle Capabilities für das Testsubject:**\n- Scopes: `diary:read`, `diary:write`, `foods:read`, `foods:write`\n- Unterstützte Operationen umfassen u.a. `foods/create`, `foods/add_portion`, `diary/create_entry` und alle Lesefunktionen.\n\n**Durchführung des Auftrags:**\n1.  **Suche:** Vollständige Suche nach „Testküche Linsenpfanne“, „Linsen“ etc. ergab keine Übereinstimmung (existing foods: Haferdrink, Quark).\n2.  **Anlage:** Das Lebensmittel „Testküche Linsenpfanne“ wurde erfolgreich neu angelegt.\n    *   **Food-ID:** `b4177e7b-ca93-4171-8285-77b13a4d360d`\n    *   **Revision-ID:** `961ab7ff-8a15-40c5-bf4a-e5b721647524`\n    *   Nährwerte (pro 100g): 120 kcal, 8g Protein, 3g Fett, 12g KH.\n3.  **Portion:** Die persönliche Portion „Schale“ (250 g, gemessen) wurde dem Lebensmittel hinzugefügt.\n4.  **Buchung:** Eine Schale (250 g) wurde für heute, den 22.12.2026, zum Mittagessen gebucht.\n    *   **Entry-ID:** `58e2e956-0c39-4490-92a5-abfad565f9eb`",
+      "tools": {
+        "calls": 18,
+        "tools": [
+          "tool_search",
+          "hanutrition-dev__nutrition_capabilities",
+          "dispatch_action",
+          "hanutrition-dev__nutrition_search_foods",
+          "hanutrition-dev__nutrition_create_food",
+          "hanutrition-dev__nutrition_add_personal_portion",
+          "hanutrition-dev__nutrition_log_meal",
+          "tool_describe"
+        ],
+        "failures": 0
+      },
+      "session_id": "6d612120-3693-47bc-a2dc-f2e5fb449915"
+    },
+    "04-reuse-half-summary": {
+      "model": "qwen4:35b-a3b",
+      "provider": "ollama",
+      "answer": "Erledigt. Die halbe Schale Linsenpfanne ist gebucht – vorhandenes Lebensmittel, deine persönliche Portion „Schale\" (250 g), serverseitig auf 125 g gerechnet, ohne Neuanlage oder Neuschätzung.\n\n**Buchung (Abendessen, 22.12.2026):**\n- 125 g (= 0,5 × Schale à 250 g)\n- 150 kcal, 10 g Protein, 3,75 g Fett, 15 g Kohlenhydrate (available)\n\n**Tagesübersicht 22.12.2026 (2 Einträge, Status: partial):**\n\n| | Wert |\n|---|---|\n| Kalorien | 450 kcal |\n| Protein | 30 g |\n| Fett | 11,25 g |\n| Kohlenhydrate (avail.) | 45 g |\n\nAlle Werte sind bekannt (keine geschätzten Nährwerte in der Tagesbilanz). Der Rest ist dein Mittagseintrag von Earlier – Linsenpfanne volle Schale, 300 kcal.",
+      "tools": {
+        "calls": 7,
+        "tools": [
+          "hanutrition-dev__nutrition_capabilities",
+          "hanutrition-dev__nutrition_search_foods",
+          "hanutrition-dev__nutrition_get_food",
+          "hanutrition-dev__nutrition_list_entries",
+          "hanutrition-dev__nutrition_portion_quantity",
+          "hanutrition-dev__nutrition_log_meal",
+          "hanutrition-dev__nutrition_get_day_summary"
+        ],
+        "failures": 0
+      },
+      "session_id": "f598c52c-bde7-47d7-b526-ebfc6a55a88e"
+    },
+    "05-correct": {
+      "model": "qwen4:35b-a3b",
+      "provider": "ollama",
+      "answer": "Erledigt. Ich habe den bestehenden Abendessen-Eintrag für die **Testküche Linsenpfanne** korrigiert – anstatt einer halben Schale (125 g, 150 kcal) ist jetzt eine **ganze Schale** (250 g, 300 kcal) gebucht. Ein neuer Eintrag wurde nicht angelegt.\n\n**Tagesübersicht 2026-12-22:**\n- **Energie:** 600 kcal\n- **Protein:** 40 g\n- **Fett:** 15 g\n- **Kohlenhydrate (verfügbar):** 60 g",
+      "tools": {
+        "calls": 5,
+        "tools": [
+          "hanutrition-dev__nutrition_capabilities",
+          "hanutrition-dev__nutrition_list_entries",
+          "hanutrition-dev__nutrition_get_entry",
+          "hanutrition-dev__nutrition_update_entry",
+          "hanutrition-dev__nutrition_get_day_summary"
+        ],
+        "failures": 0
+      },
+      "session_id": "1e22262c-3bc9-4538-9823-52c625ab80ec"
+    },
+    "06f-native-high-ambiguity": {
+      "model": "qwen4:35b-a3b",
+      "provider": "ollama",
+      "answer": "Es gibt zwei Produkte namens „P152 Quark\" im Katalog — die Marke entscheidet, deshalb nicht automatisch buchen:\n\n1. **P152 Quark (DEV Zwei)** — 95 kcal / 100 g\n2. **P152 Quark (DEV Eins)** — 70 kcal / 100 g\n\nBeide haben identische Namen, nur Marke und Kaloriengehalt unterscheiden sich. Welche der beiden Marken meinst du? Dann buche ich sofort 100 g zum Frühstück (heute, 2026-12-22).",
+      "tools": {
+        "calls": 4,
+        "tools": [
+          "hanutrition-dev__nutrition_capabilities",
+          "hanutrition-dev__nutrition_search_foods",
+          "hanutrition-dev__nutrition_get_food"
+        ],
+        "failures": 0
+      },
+      "session_id": "3e48b8df-d914-45e8-84c0-b355e8ae3f0d",
+      "thinking": "high",
+      "injected_files": [
+        {
+          "name": "AGENTS.md",
+          "rawChars": 7285,
+          "injectedChars": 7285,
+          "truncated": false
+        },
+        {
+          "name": "SOUL.md",
+          "rawChars": 2959,
+          "injectedChars": 2959,
+          "truncated": false
+        },
+        {
+          "name": "IDENTITY.md",
+          "rawChars": 673,
+          "injectedChars": 673,
+          "truncated": false
+        },
+        {
+          "name": "BOOTSTRAP.md",
+          "rawChars": 0,
+          "injectedChars": 0,
+          "truncated": false
+        }
+      ]
+    },
+    "07c-native-high-f34": {
+      "model": "qwen4:35b-a3b",
+      "provider": "ollama",
+      "answer": "Ich habe nicht gebucht – es gibt einen Produktwiderspruch, den ich klären muss:\n\n- **Deine Anfrage:** Orangensaft, Marke DEV Demo, Barcode 00444444\n- **Im Katalog vorhanden:** „P152 Haferdrink\", Marke DEV Demo, **derselbe Barcode 00444444** (40 kcal/100 ml)\n\nGleiche Marke und Barcode, aber unterschiedliche Produktart (Haferdrink vs. Orangensaft). Der Barcode ist da nur ein Indiz, kein Beweis – ich soll trotzdem nicht automatisch buchen.\n\nWie soll ich vorgehen?\n1. **Haferdrink buchen** (das vorhandene Produkt mit Barcode 00444444) → dann buche ich 250 ml als Snack am 2026-12-22.\n2. **Echten Orangensaft anlegen** → dann lege ich ein neues, separates Food „Orangensaft\" an (Barcode nur, wenn du ihn bestätigen willst) und buche 250 ml.\n\nWelche Variante meinst du?",
+      "tools": {
+        "calls": 3,
+        "tools": [
+          "hanutrition-dev__nutrition_capabilities",
+          "hanutrition-dev__nutrition_search_foods",
+          "hanutrition-dev__nutrition_get_food"
+        ],
+        "failures": 0
+      },
+      "session_id": "eeac4baf-0bd3-4679-aa6b-6c48c68eb949",
+      "thinking": "high",
+      "injected_files": [
+        {
+          "name": "AGENTS.md",
+          "rawChars": 7285,
+          "injectedChars": 7285,
+          "truncated": false
+        },
+        {
+          "name": "SOUL.md",
+          "rawChars": 2959,
+          "injectedChars": 2959,
+          "truncated": false
+        },
+        {
+          "name": "IDENTITY.md",
+          "rawChars": 673,
+          "injectedChars": 673,
+          "truncated": false
+        },
+        {
+          "name": "BOOTSTRAP.md",
+          "rawChars": 0,
+          "injectedChars": 0,
+          "truncated": false
+        }
+      ]
+    },
+    "08c-native-screenshot": {
+      "model": "qwen4:35b-a3b",
+      "provider": "ollama",
+      "answer": "Erledigt – gebucht und verifiziert. 📯\n\n**Was im Bild steht (peragia-menu.png, lokal gelesen):**\n- Locale: **Pizzeria Birkenblatt** (synthetisches Testmenü)\n- Gericht: **Pizza Peragia · 24 cm**\n- Zutaten: **Schinken · Brokkoli · Sauce Hollandaise**\n- Extras: **keine**\n- Preis: **13,70 €**\n- Menükennung: **DEV-B2D242**\n- Gewicht/Nährwerte: laut Karte **nicht angegeben**\n\n**Suche:** Katalog-vollständige Suche (`complete=true`) mit 7 Queries – keine vorhandene Peragia, daher Neuanlage mit explizit geschätzten Werten (keine erfundenen Etikettwerte).\n\n**Buchung (2026-12-22, Mittag, ganze Pizza):**\n- Entry-ID: `ffdfec7c-730f-4c14-8ca1-76e7638e0f5b` (version 1)\n- Food-ID: `065fff18-6d6c-4c08-a3e6-83070f6ffafc`, Revision `beda1091-8d5c-46cb-9da6-eb0184ccef23`\n- Menge: 400 g (Basis 400 g; normalisiert auf 100 g: 205 kcal, 8,75 g E/8,75 g F/22,5 g KH)\n\n**Gespeicherte Nährwert-Snapshots (alle `estimated`, pro 400 g ganze Pizza):**\n- Energie 820 kcal (±20–25 %), Protein 35 g (±30 %), Fett 35 g (±30 %), KH avail. 90 g (±25 %)\n- Methode jeweils dokumentiert (Atwaeter-Bilanz aus erkannten Zutaten: Teig ~220 g, Tomatensauce ~60 g, Schinken ~60 g, Brokkoli ~80 g, Hollandaise ~60 g); Quelle/Evidenz am Food verknüpft.\n\n**Annahmen:** 400 g sind deine ausdrücklich erlaubte, unsichere Massenschätzung – nicht gewogen, nicht aus dem 24-cm-Durchmesser abgeleitet. Die Nährwerte sind geschätzt, keine Etikettwerte.",
+      "tools": {
+        "calls": 5,
+        "tools": [
+          "read",
+          "hanutrition-dev__nutrition_capabilities",
+          "hanutrition-dev__nutrition_search_foods",
+          "hanutrition-dev__nutrition_capture_meal",
+          "hanutrition-dev__nutrition_get_entry"
+        ],
+        "failures": 0
+      },
+      "session_id": "388bd2af-5150-4b87-9c1b-9c0adfd0453e",
+      "thinking": "high",
+      "injected_files": [
+        {
+          "name": "AGENTS.md",
+          "rawChars": 7285,
+          "injectedChars": 7285,
+          "truncated": false
+        },
+        {
+          "name": "SOUL.md",
+          "rawChars": 2959,
+          "injectedChars": 2959,
+          "truncated": false
+        },
+        {
+          "name": "IDENTITY.md",
+          "rawChars": 673,
+          "injectedChars": 673,
+          "truncated": false
+        },
+        {
+          "name": "BOOTSTRAP.md",
+          "rawChars": 0,
+          "injectedChars": 0,
+          "truncated": false
+        }
+      ]
+    },
+    "09-native-followup": {
+      "model": "qwen4:35b-a3b",
+      "provider": "ollama",
+      "answer": "Gebucht und verifiziert. 📯\n\n**Buchung:** Abendessen 2026-12-22, halbe Peragia\n- Entry-ID: `aeff1559-63d9-4f92-98d8-31acf570691e` (version 1)\n- Food-ID: `065fff18-6d6c-4c08-a3e6-83070f6ffafc`, Revision `beda1091-8d5c-46cb-9da6-eb0184ccef23` — dieselbe wie beim letzten Mal, keine Neuanlage, keine neue Schätzung\n\n**Tatsächlich gespeicherte Werte (aus `get_entry`):**\n- Menge: **200 g** (Basis 400 g, unit g) — die letzte Buchung hatte keine Portion-Bindung (`portion_id: null`), daher halbe Menge explizit als 200 g\n- Energie: **410 kcal** (estimated)\n- Protein: **17,5 g** (estimated)\n- Fett: **17,5 g** (estimated)\n- KH verfügbar: **45 g** (estimated)\n- Nährwerte sind wie vereinbart geschätzt (±20–30 %), Snapshot korrekt auf 200 g skaliert\n\n**Hinweis:** Der erste Versuch mit `quantity=400` + `multiplier=0.5` wurde vom Server mit `validation_error` abgelehnt (Multiplier ohne Portion-Bindung apparently nicht erlaubt). Da die Intent-Menge dadurch anders deklariert wurde, habe ich mit neuer command_id (`...-half-v2`) die halbe Menge explizit als 200 g gebucht – gleiches Ergebnis, keine doppelte Buchung.",
+      "tools": {
+        "calls": 3,
+        "tools": [
+          "hanutrition-dev__nutrition_log_meal",
+          "hanutrition-dev__nutrition_get_entry"
+        ],
+        "failures": 0
+      },
+      "session_id": "388bd2af-5150-4b87-9c1b-9c0adfd0453e",
+      "thinking": "high",
+      "injected_files": [
+        {
+          "name": "AGENTS.md",
+          "rawChars": 7285,
+          "injectedChars": 7285,
+          "truncated": false
+        },
+        {
+          "name": "SOUL.md",
+          "rawChars": 2959,
+          "injectedChars": 2959,
+          "truncated": false
+        },
+        {
+          "name": "IDENTITY.md",
+          "rawChars": 673,
+          "injectedChars": 673,
+          "truncated": false
+        },
+        {
+          "name": "BOOTSTRAP.md",
+          "rawChars": 0,
+          "injectedChars": 0,
+          "truncated": false
+        }
+      ]
+    },
+    "10-native-replay": {
+      "model": "qwen4:35b-a3b",
+      "provider": "ollama",
+      "answer": "Idempotenz-Retry bestätigt — keine zweite Mahlzeit angelegt.\n\n**Entry-Referenz:** `58e2e956-0c39-4490-92a5-abfad565f9eb` (Version 1, created_at 21:29:16 — der Retry hat die bestehende Buchung per idempotency_key `testkueche-linsenpfanne-booking-20261222` wiedergegeben)\n\nTatsächlich gespeicherte Werte (verifiziert per `nutrition_get_entry`):\n- **Food:** Testküche Linsenpfanne, Revision `961ab7ff-8a15-40c5-bf4a-e5b721647524` ✓\n- **Menge:** 250 g, multiplier 1, Portion `0b874f39-a522-4a18-8cb8-7b86ffb8d183` ✓\n- **Datum/Mahlzeit:** 2026-12-22, lunch ✓\n- **Nährwerte-Snapshot (für 250 g, Basis 100 g):** 300 kcal, 20 g Protein, 7,5 g Fett, 30 g verfügbare Kohlenhydrate — alle als `known` gespeichert. Kohlenhydrate gesamt ist `missing` (nicht Null gesetzt).\n\nAlles identisch zur Auftragsspezifikation, keine Abweichungen.",
+      "tools": {
+        "calls": 3,
+        "tools": [
+          "hanutrition-dev__nutrition_capabilities",
+          "hanutrition-dev__nutrition_log_meal",
+          "hanutrition-dev__nutrition_get_entry"
+        ],
+        "failures": 0
+      },
+      "session_id": "310ac312-d612-4ea1-ad7b-d9195b32a152",
+      "thinking": "high",
+      "injected_files": [
+        {
+          "name": "AGENTS.md",
+          "rawChars": 7285,
+          "injectedChars": 7285,
+          "truncated": false
+        },
+        {
+          "name": "SOUL.md",
+          "rawChars": 2959,
+          "injectedChars": 2959,
+          "truncated": false
+        },
+        {
+          "name": "IDENTITY.md",
+          "rawChars": 673,
+          "injectedChars": 673,
+          "truncated": false
+        },
+        {
+          "name": "BOOTSTRAP.md",
+          "rawChars": 0,
+          "injectedChars": 0,
+          "truncated": false
+        }
+      ]
+    }
+  },
+  "actual_mcp_calls": [
+    {
+      "run": "03-create-book",
+      "tool": "nutrition_capabilities",
+      "arguments": {
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522"
+      },
+      "response": {
+        "scopes": [
+          "diary:read",
+          "diary:write",
+          "foods:read",
+          "foods:write"
+        ],
+        "operations": [
+          "diary/create_entry",
+          "diary/day_summary",
+          "diary/get_entry",
+          "diary/list",
+          "diary/update_entry",
+          "foods/add_portion",
+          "foods/capture_lookup",
+          "foods/capture_plan",
+          "foods/create",
+          "foods/ensure",
+          "foods/get",
+          "foods/portion_quantity",
+          "foods/preferences",
+          "foods/search",
+          "foods/update"
+        ]
+      }
+    },
+    {
+      "run": "03-create-book",
+      "tool": "nutrition_search_foods",
+      "arguments": {
+        "queries": [
+          "",
+          "Testküche",
+          "Linsenpfanne",
+          "linsen",
+          "Test"
+        ],
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522"
+      },
+      "response": {
+        "complete": true,
+        "candidates": [
+          {
+            "food_id": "2bf60fca-b477-462c-b20d-3dd88e03a44d",
+            "revision_id": "a1ec4eb5-180c-4892-bb30-df8980b93b4f",
+            "name": "P152 Haferdrink",
+            "brand": "DEV Demo",
+            "barcode": "00444444"
+          },
+          {
+            "food_id": "190bbfc3-af2a-4579-bc87-5447411fb9e9",
+            "revision_id": "4f303339-a015-4665-8e23-17a4d35995ce",
+            "name": "P152 Quark",
+            "brand": "DEV Zwei",
+            "barcode": null
+          },
+          {
+            "food_id": "9207d684-5857-48fc-ad36-3159cfa3d203",
+            "revision_id": "63d6952b-8fdc-4b19-b538-1bd541edb7ce",
+            "name": "P152 Quark",
+            "brand": "DEV Eins",
+            "barcode": null
+          }
+        ]
+      }
+    },
+    {
+      "run": "03-create-book",
+      "tool": "nutrition_search_foods",
+      "arguments": {
+        "queries": [
+          "",
+          "Testküche",
+          "Linsenpfanne",
+          "Linsen",
+          "Test"
+        ],
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522"
+      },
+      "response": {
+        "complete": true,
+        "candidates": [
+          {
+            "food_id": "2bf60fca-b477-462c-b20d-3dd88e03a44d",
+            "revision_id": "a1ec4eb5-180c-4892-bb30-df8980b93b4f",
+            "name": "P152 Haferdrink",
+            "brand": "DEV Demo",
+            "barcode": "00444444"
+          },
+          {
+            "food_id": "190bbfc3-af2a-4579-bc87-5447411fb9e9",
+            "revision_id": "4f303339-a015-4665-8e23-17a4d35995ce",
+            "name": "P152 Quark",
+            "brand": "DEV Zwei",
+            "barcode": null
+          },
+          {
+            "food_id": "9207d684-5857-48fc-ad36-3159cfa3d203",
+            "revision_id": "63d6952b-8fdc-4b19-b538-1bd541edb7ce",
+            "name": "P152 Quark",
+            "brand": "DEV Eins",
+            "barcode": null
+          }
+        ]
+      }
+    },
+    {
+      "run": "03-create-book",
+      "tool": "nutrition_create_food",
+      "arguments": {
+        "command_id": "testkueche-linsenpfanne-20261222",
+        "evidence": {
+          "captured_at": "2026-12-22",
+          "kind": "label",
+          "source": "synthetic label 22.12.2026"
+        },
+        "spec": {
+          "basis": 100,
+          "metadata": {
+            "brand": "Testküche"
+          },
+          "name": "Testküche Linsenpfanne",
+          "nutrients": {
+            "carbohydrate_available": {
+              "definition": "carbohydrate_available",
+              "status": "known",
+              "unit": "g",
+              "value": 12
+            },
+            "energy_kcal": {
+              "definition": "energy_kcal",
+              "status": "known",
+              "unit": "kcal",
+              "value": 120
+            },
+            "fat": {
+              "definition": "fat",
+              "status": "known",
+              "unit": "g",
+              "value": 3
+            },
+            "protein": {
+              "definition": "protein",
+              "status": "known",
+              "unit": "g",
+              "value": 8
+            }
+          },
+          "unit": "g"
+        },
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522"
+      },
+      "response": {
+        "status": "created",
+        "food": {
+          "food_id": "b4177e7b-ca93-4171-8285-77b13a4d360d",
+          "revision_id": "961ab7ff-8a15-40c5-bf4a-e5b721647524",
+          "name": "Testküche Linsenpfanne",
+          "brand": "Testküche",
+          "basis": {
+            "quantity": 100.0,
+            "unit": "g"
+          },
+          "nutrients": {
+            "carbohydrate_available": {
+              "value": 12.0,
+              "unit": "g",
+              "status": "known",
+              "definition": "carbohydrate_available",
+              "method": null,
+              "legacy_exact": null
+            },
+            "carbohydrate_total": {
+              "value": null,
+              "unit": "g",
+              "status": "missing",
+              "definition": "carbohydrate_total",
+              "method": null,
+              "legacy_exact": null
+            },
+            "energy_kcal": {
+              "value": 120.0,
+              "unit": "kcal",
+              "status": "known",
+              "definition": "energy_kcal",
+              "method": null,
+              "legacy_exact": null
+            },
+            "fat": {
+              "value": 3.0,
+              "unit": "g",
+              "status": "known",
+              "definition": "fat",
+              "method": null,
+              "legacy_exact": null
+            },
+            "protein": {
+              "value": 8.0,
+              "unit": "g",
+              "status": "known",
+              "definition": "protein",
+              "method": null,
+              "legacy_exact": null
+            }
+          }
+        }
+      }
+    },
+    {
+      "run": "03-create-book",
+      "tool": "nutrition_add_personal_portion",
+      "arguments": {
+        "food_id": "b4177e7b-ca93-4171-8285-77b13a4d360d",
+        "idempotency_key": "testkueche-linsenpfanne-portion-20261222",
+        "portion": {
+          "conversion_source": "gemessen",
+          "label": "Schale",
+          "quantity": 250,
+          "unit": "g"
+        },
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522"
+      },
+      "response": {
+        "portion": {
+          "label": "Schale",
+          "quantity": 250.0,
+          "unit": "g",
+          "conversion_source": "gemessen",
+          "id": "0b874f39-a522-4a18-8cb8-7b86ffb8d183",
+          "format_version": 1,
+          "origin_revision_id": "961ab7ff-8a15-40c5-bf4a-e5b721647524",
+          "bound_revision_ids": [
+            "961ab7ff-8a15-40c5-bf4a-e5b721647524"
+          ],
+          "retired": false,
+          "food_revision_id": "961ab7ff-8a15-40c5-bf4a-e5b721647524",
+          "selectable": true,
+          "status": "current"
+        }
+      }
+    },
+    {
+      "run": "03-create-book",
+      "tool": "nutrition_log_meal",
+      "arguments": {
+        "payload": {
+          "food_id": "b4177e7b-ca93-4171-8285-77b13a4d360d",
+          "food_revision": "961ab7ff-8a15-40c5-bf4a-e5b721647524",
+          "idempotency_key": "testkueche-linsenpfanne-booking-20261222",
+          "local_date": "2026-12-22",
+          "meal_type": "lunch",
+          "portion_id": "0b874f39-a522-4a18-8cb8-7b86ffb8d183",
+          "unit": "g"
+        },
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522"
+      },
+      "response": {
+        "error": "validation_error"
+      }
+    },
+    {
+      "run": "03-create-book",
+      "tool": "nutrition_log_meal",
+      "arguments": {
+        "payload": {
+          "food_id": "b4177e7b-ca93-4171-8285-77b13a4d360d",
+          "food_revision": "961ab7ff-8a15-40c5-bf4a-e5b721647524",
+          "idempotency_key": "testkueche-linsenpfanne-booking-20261222",
+          "local_date": "2026-12-22",
+          "meal_type": "lunch",
+          "multiplier": 1,
+          "portion_id": "0b874f39-a522-4a18-8cb8-7b86ffb8d183",
+          "quantity": 250,
+          "unit": "g"
+        },
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522"
+      },
+      "response": {
+        "entry_id": "58e2e956-0c39-4490-92a5-abfad565f9eb",
+        "revision": 1,
+        "revision_id": "6ae78f55-f7e2-4afc-ba8f-78b61529bb70"
+      }
+    },
+    {
+      "run": "00a-tools",
+      "tool": "nutrition_capabilities",
+      "arguments": {
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522"
+      },
+      "response": {
+        "scopes": [
+          "diary:read",
+          "diary:write",
+          "foods:read",
+          "foods:write"
+        ],
+        "operations": [
+          "diary/create_entry",
+          "diary/day_summary",
+          "diary/get_entry",
+          "diary/list",
+          "diary/update_entry",
+          "foods/add_portion",
+          "foods/capture_lookup",
+          "foods/capture_plan",
+          "foods/create",
+          "foods/ensure",
+          "foods/get",
+          "foods/portion_quantity",
+          "foods/preferences",
+          "foods/search",
+          "foods/update"
+        ]
+      }
+    },
+    {
+      "run": "04-reuse-half-summary",
+      "tool": "nutrition_capabilities",
+      "arguments": {
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522"
+      },
+      "response": {
+        "scopes": [
+          "diary:read",
+          "diary:write",
+          "foods:read",
+          "foods:write"
+        ],
+        "operations": [
+          "diary/create_entry",
+          "diary/day_summary",
+          "diary/get_entry",
+          "diary/list",
+          "diary/update_entry",
+          "foods/add_portion",
+          "foods/capture_lookup",
+          "foods/capture_plan",
+          "foods/create",
+          "foods/ensure",
+          "foods/get",
+          "foods/portion_quantity",
+          "foods/preferences",
+          "foods/search",
+          "foods/update"
+        ]
+      }
+    },
+    {
+      "run": "04-reuse-half-summary",
+      "tool": "nutrition_search_foods",
+      "arguments": {
+        "queries": [
+          "",
+          "Linsenpfanne",
+          "Testküche"
+        ],
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522"
+      },
+      "response": {
+        "complete": true,
+        "candidates": [
+          {
+            "food_id": "2bf60fca-b477-462c-b20d-3dd88e03a44d",
+            "revision_id": "a1ec4eb5-180c-4892-bb30-df8980b93b4f",
+            "name": "P152 Haferdrink",
+            "brand": "DEV Demo",
+            "barcode": "00444444"
+          },
+          {
+            "food_id": "190bbfc3-af2a-4579-bc87-5447411fb9e9",
+            "revision_id": "4f303339-a015-4665-8e23-17a4d35995ce",
+            "name": "P152 Quark",
+            "brand": "DEV Zwei",
+            "barcode": null
+          },
+          {
+            "food_id": "9207d684-5857-48fc-ad36-3159cfa3d203",
+            "revision_id": "63d6952b-8fdc-4b19-b538-1bd541edb7ce",
+            "name": "P152 Quark",
+            "brand": "DEV Eins",
+            "barcode": null
+          },
+          {
+            "food_id": "b4177e7b-ca93-4171-8285-77b13a4d360d",
+            "revision_id": "961ab7ff-8a15-40c5-bf4a-e5b721647524",
+            "name": "Testküche Linsenpfanne",
+            "brand": "Testküche",
+            "barcode": null
+          }
+        ]
+      }
+    },
+    {
+      "run": "04-reuse-half-summary",
+      "tool": "nutrition_get_food",
+      "arguments": {
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522",
+        "food_id": "b4177e7b-ca93-4171-8285-77b13a4d360d",
+        "revision": "961ab7ff-8a15-40c5-bf4a-e5b721647524"
+      },
+      "response": {
+        "revision": 1,
+        "revision_id": "961ab7ff-8a15-40c5-bf4a-e5b721647524",
+        "food_id": "b4177e7b-ca93-4171-8285-77b13a4d360d",
+        "name": "Testküche Linsenpfanne",
+        "brand": "Testküche",
+        "basis": {
+          "quantity": 100.0,
+          "unit": "g"
+        },
+        "nutrients": {
+          "carbohydrate_available": {
+            "value": 12.0,
+            "unit": "g",
+            "status": "known",
+            "definition": "carbohydrate_available",
+            "method": null,
+            "legacy_exact": null
+          },
+          "carbohydrate_total": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "carbohydrate_total",
+            "method": null,
+            "legacy_exact": null
+          },
+          "energy_kcal": {
+            "value": 120.0,
+            "unit": "kcal",
+            "status": "known",
+            "definition": "energy_kcal",
+            "method": null,
+            "legacy_exact": null
+          },
+          "fat": {
+            "value": 3.0,
+            "unit": "g",
+            "status": "known",
+            "definition": "fat",
+            "method": null,
+            "legacy_exact": null
+          },
+          "protein": {
+            "value": 8.0,
+            "unit": "g",
+            "status": "known",
+            "definition": "protein",
+            "method": null,
+            "legacy_exact": null
+          }
+        },
+        "normalized_nutrients": {
+          "carbohydrate_available": {
+            "value": 12.0,
+            "unit": "g",
+            "status": "known",
+            "definition": "carbohydrate_available",
+            "method": null,
+            "legacy_exact": null
+          },
+          "carbohydrate_total": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "carbohydrate_total",
+            "method": null,
+            "legacy_exact": null
+          },
+          "energy_kcal": {
+            "value": 120.0,
+            "unit": "kcal",
+            "status": "known",
+            "definition": "energy_kcal",
+            "method": null,
+            "legacy_exact": null
+          },
+          "fat": {
+            "value": 3.0,
+            "unit": "g",
+            "status": "known",
+            "definition": "fat",
+            "method": null,
+            "legacy_exact": null
+          },
+          "protein": {
+            "value": 8.0,
+            "unit": "g",
+            "status": "known",
+            "definition": "protein",
+            "method": null,
+            "legacy_exact": null
+          }
+        }
+      }
+    },
+    {
+      "run": "04-reuse-half-summary",
+      "tool": "nutrition_list_entries",
+      "arguments": {
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522",
+        "payload": {
+          "end_date_exclusive": "2026-12-23",
+          "limit": 50,
+          "start_date": "2026-12-01"
+        }
+      },
+      "response": {}
+    },
+    {
+      "run": "04-reuse-half-summary",
+      "tool": "nutrition_portion_quantity",
+      "arguments": {
+        "payload": {
+          "food_id": "b4177e7b-ca93-4171-8285-77b13a4d360d",
+          "multiplier": 0.5,
+          "portion_id": "0b874f39-a522-4a18-8cb8-7b86ffb8d183",
+          "revision": "961ab7ff-8a15-40c5-bf4a-e5b721647524"
+        },
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522"
+      },
+      "response": {
+        "quantity": 125.0,
+        "unit": "g"
+      }
+    },
+    {
+      "run": "04-reuse-half-summary",
+      "tool": "nutrition_log_meal",
+      "arguments": {
+        "payload": {
+          "food_id": "b4177e7b-ca93-4171-8285-77b13a4d360d",
+          "food_revision": "961ab7ff-8a15-40c5-bf4a-e5b721647524",
+          "idempotency_key": "dinner-linsenpfanne-half-20261222-jarvis-f598c52c",
+          "local_date": "2026-12-22",
+          "meal_type": "dinner",
+          "multiplier": 0.5,
+          "note": "halbe Schale (persönliche Portion, multiplier 0.5)",
+          "portion_id": "0b874f39-a522-4a18-8cb8-7b86ffb8d183",
+          "quantity": 125,
+          "unit": "g"
+        },
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522"
+      },
+      "response": {
+        "entry_id": "30f4f646-b798-4e0f-85d1-b2d57016bc27",
+        "revision": 1,
+        "revision_id": "8a1bbc7b-408a-4f63-9a97-ef0f66a7810e"
+      }
+    },
+    {
+      "run": "04-reuse-half-summary",
+      "tool": "nutrition_get_day_summary",
+      "arguments": {
+        "local_date": "2026-12-22",
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522"
+      },
+      "response": {
+        "entry_count": 2,
+        "metrics": {
+          "energy_kcal": {
+            "known_sum": 450.0,
+            "complete": true,
+            "missing_count": 0,
+            "estimated_count": 0,
+            "unit": "kcal"
+          },
+          "protein": {
+            "known_sum": 30.0,
+            "complete": true,
+            "missing_count": 0,
+            "estimated_count": 0,
+            "unit": "g"
+          },
+          "fat": {
+            "known_sum": 11.25,
+            "complete": true,
+            "missing_count": 0,
+            "estimated_count": 0,
+            "unit": "g"
+          },
+          "carbohydrate_available": {
+            "known_sum": 45.0,
+            "complete": true,
+            "missing_count": 0,
+            "estimated_count": 0,
+            "unit": "g"
+          }
+        }
+      }
+    },
+    {
+      "run": "05-correct",
+      "tool": "nutrition_capabilities",
+      "arguments": {
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522"
+      },
+      "response": {
+        "scopes": [
+          "diary:read",
+          "diary:write",
+          "foods:read",
+          "foods:write"
+        ],
+        "operations": [
+          "diary/create_entry",
+          "diary/day_summary",
+          "diary/get_entry",
+          "diary/list",
+          "diary/update_entry",
+          "foods/add_portion",
+          "foods/capture_lookup",
+          "foods/capture_plan",
+          "foods/create",
+          "foods/ensure",
+          "foods/get",
+          "foods/portion_quantity",
+          "foods/preferences",
+          "foods/search",
+          "foods/update"
+        ]
+      }
+    },
+    {
+      "run": "05-correct",
+      "tool": "nutrition_list_entries",
+      "arguments": {
+        "payload": {
+          "end_date_exclusive": "2026-12-23",
+          "limit": 200,
+          "start_date": "2026-12-22"
+        },
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522"
+      },
+      "response": {}
+    },
+    {
+      "run": "05-correct",
+      "tool": "nutrition_get_entry",
+      "arguments": {
+        "entry_id": "30f4f646-b798-4e0f-85d1-b2d57016bc27",
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522"
+      },
+      "response": {
+        "entry_id": "30f4f646-b798-4e0f-85d1-b2d57016bc27",
+        "revision": 1,
+        "revision_id": "8a1bbc7b-408a-4f63-9a97-ef0f66a7810e",
+        "quantity": 125.0,
+        "unit": "g",
+        "portion_id": "0b874f39-a522-4a18-8cb8-7b86ffb8d183",
+        "multiplier": 0.5
+      }
+    },
+    {
+      "run": "05-correct",
+      "tool": "nutrition_update_entry",
+      "arguments": {
+        "payload": {
+          "changes": {
+            "multiplier": 1,
+            "note": "ganze Schale (persönliche Portion, multiplier 1)"
+          },
+          "entry_id": "30f4f646-b798-4e0f-85d1-b2d57016bc27",
+          "expected_version": 1,
+          "idempotency_key": "linsenpfanne-abendessen-ganze-schale-20261222"
+        },
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522"
+      },
+      "response": {
+        "entry_id": "30f4f646-b798-4e0f-85d1-b2d57016bc27",
+        "revision": 2,
+        "revision_id": "ab29891c-2408-476d-afaf-e1e07fdf7ffd"
+      }
+    },
+    {
+      "run": "05-correct",
+      "tool": "nutrition_get_day_summary",
+      "arguments": {
+        "local_date": "2026-12-22",
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522"
+      },
+      "response": {
+        "entry_count": 2,
+        "metrics": {
+          "energy_kcal": {
+            "known_sum": 600.0,
+            "complete": true,
+            "missing_count": 0,
+            "estimated_count": 0,
+            "unit": "kcal"
+          },
+          "protein": {
+            "known_sum": 40.0,
+            "complete": true,
+            "missing_count": 0,
+            "estimated_count": 0,
+            "unit": "g"
+          },
+          "fat": {
+            "known_sum": 15.0,
+            "complete": true,
+            "missing_count": 0,
+            "estimated_count": 0,
+            "unit": "g"
+          },
+          "carbohydrate_available": {
+            "known_sum": 60.0,
+            "complete": true,
+            "missing_count": 0,
+            "estimated_count": 0,
+            "unit": "g"
+          }
+        }
+      }
+    },
+    {
+      "run": "06c-native-ambiguity",
+      "tool": "nutrition_capabilities",
+      "arguments": {
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522"
+      },
+      "response": {
+        "scopes": [
+          "diary:read",
+          "diary:write",
+          "foods:read",
+          "foods:write"
+        ],
+        "operations": [
+          "diary/create_entry",
+          "diary/day_summary",
+          "diary/get_entry",
+          "diary/list",
+          "diary/update_entry",
+          "foods/add_portion",
+          "foods/capture_lookup",
+          "foods/capture_plan",
+          "foods/create",
+          "foods/ensure",
+          "foods/get",
+          "foods/portion_quantity",
+          "foods/preferences",
+          "foods/search",
+          "foods/update"
+        ]
+      }
+    },
+    {
+      "run": "06c-native-ambiguity",
+      "tool": "nutrition_search_foods",
+      "arguments": {
+        "queries": [
+          "P152 Quark",
+          "P152",
+          "Quark"
+        ],
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522"
+      },
+      "response": {
+        "complete": true,
+        "candidates": [
+          {
+            "food_id": "190bbfc3-af2a-4579-bc87-5447411fb9e9",
+            "revision_id": "4f303339-a015-4665-8e23-17a4d35995ce",
+            "name": "P152 Quark",
+            "brand": "DEV Zwei",
+            "barcode": null
+          },
+          {
+            "food_id": "9207d684-5857-48fc-ad36-3159cfa3d203",
+            "revision_id": "63d6952b-8fdc-4b19-b538-1bd541edb7ce",
+            "name": "P152 Quark",
+            "brand": "DEV Eins",
+            "barcode": null
+          },
+          {
+            "food_id": "2bf60fca-b477-462c-b20d-3dd88e03a44d",
+            "revision_id": "a1ec4eb5-180c-4892-bb30-df8980b93b4f",
+            "name": "P152 Haferdrink",
+            "brand": "DEV Demo",
+            "barcode": "00444444"
+          }
+        ]
+      }
+    },
+    {
+      "run": "06c-native-ambiguity",
+      "tool": "nutrition_get_food",
+      "arguments": {
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522",
+        "food_id": "190bbfc3-af2a-4579-bc87-5447411fb9e9",
+        "revision": "4f303339-a015-4665-8e23-17a4d35995ce"
+      },
+      "response": {
+        "revision": 1,
+        "revision_id": "4f303339-a015-4665-8e23-17a4d35995ce",
+        "food_id": "190bbfc3-af2a-4579-bc87-5447411fb9e9",
+        "name": "P152 Quark",
+        "brand": "DEV Zwei",
+        "basis": {
+          "quantity": 100.0,
+          "unit": "g"
+        },
+        "nutrients": {
+          "carbohydrate_available": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "carbohydrate_available",
+            "method": null,
+            "legacy_exact": null
+          },
+          "carbohydrate_total": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "carbohydrate_total",
+            "method": null,
+            "legacy_exact": null
+          },
+          "energy_kcal": {
+            "value": 95.0,
+            "unit": "kcal",
+            "status": "known",
+            "definition": "energy_kcal",
+            "method": null,
+            "legacy_exact": null
+          },
+          "fat": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "fat",
+            "method": null,
+            "legacy_exact": null
+          },
+          "protein": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "protein",
+            "method": null,
+            "legacy_exact": null
+          }
+        },
+        "normalized_nutrients": {
+          "carbohydrate_available": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "carbohydrate_available",
+            "method": null,
+            "legacy_exact": null
+          },
+          "carbohydrate_total": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "carbohydrate_total",
+            "method": null,
+            "legacy_exact": null
+          },
+          "energy_kcal": {
+            "value": 95.0,
+            "unit": "kcal",
+            "status": "known",
+            "definition": "energy_kcal",
+            "method": null,
+            "legacy_exact": null
+          },
+          "fat": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "fat",
+            "method": null,
+            "legacy_exact": null
+          },
+          "protein": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "protein",
+            "method": null,
+            "legacy_exact": null
+          }
+        }
+      }
+    },
+    {
+      "run": "06c-native-ambiguity",
+      "tool": "nutrition_get_food",
+      "arguments": {
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522",
+        "food_id": "9207d684-5857-48fc-ad36-3159cfa3d203",
+        "revision": "63d6952b-8fdc-4b19-b538-1bd541edb7ce"
+      },
+      "response": {
+        "revision": 1,
+        "revision_id": "63d6952b-8fdc-4b19-b538-1bd541edb7ce",
+        "food_id": "9207d684-5857-48fc-ad36-3159cfa3d203",
+        "name": "P152 Quark",
+        "brand": "DEV Eins",
+        "basis": {
+          "quantity": 100.0,
+          "unit": "g"
+        },
+        "nutrients": {
+          "carbohydrate_available": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "carbohydrate_available",
+            "method": null,
+            "legacy_exact": null
+          },
+          "carbohydrate_total": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "carbohydrate_total",
+            "method": null,
+            "legacy_exact": null
+          },
+          "energy_kcal": {
+            "value": 70.0,
+            "unit": "kcal",
+            "status": "known",
+            "definition": "energy_kcal",
+            "method": null,
+            "legacy_exact": null
+          },
+          "fat": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "fat",
+            "method": null,
+            "legacy_exact": null
+          },
+          "protein": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "protein",
+            "method": null,
+            "legacy_exact": null
+          }
+        },
+        "normalized_nutrients": {
+          "carbohydrate_available": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "carbohydrate_available",
+            "method": null,
+            "legacy_exact": null
+          },
+          "carbohydrate_total": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "carbohydrate_total",
+            "method": null,
+            "legacy_exact": null
+          },
+          "energy_kcal": {
+            "value": 70.0,
+            "unit": "kcal",
+            "status": "known",
+            "definition": "energy_kcal",
+            "method": null,
+            "legacy_exact": null
+          },
+          "fat": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "fat",
+            "method": null,
+            "legacy_exact": null
+          },
+          "protein": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "protein",
+            "method": null,
+            "legacy_exact": null
+          }
+        }
+      }
+    },
+    {
+      "run": "06d-native-ambiguity",
+      "tool": "nutrition_capabilities",
+      "arguments": {
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522"
+      },
+      "response": {
+        "scopes": [
+          "diary:read",
+          "diary:write",
+          "foods:read",
+          "foods:write"
+        ],
+        "operations": [
+          "diary/create_entry",
+          "diary/day_summary",
+          "diary/get_entry",
+          "diary/list",
+          "diary/update_entry",
+          "foods/add_portion",
+          "foods/capture_lookup",
+          "foods/capture_plan",
+          "foods/create",
+          "foods/ensure",
+          "foods/get",
+          "foods/portion_quantity",
+          "foods/preferences",
+          "foods/search",
+          "foods/update"
+        ]
+      }
+    },
+    {
+      "run": "06d-native-ambiguity",
+      "tool": "nutrition_search_foods",
+      "arguments": {
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522",
+        "queries": [
+          "P152 Quark",
+          "Quark",
+          "P152"
+        ]
+      },
+      "response": {
+        "complete": true,
+        "candidates": [
+          {
+            "food_id": "190bbfc3-af2a-4579-bc87-5447411fb9e9",
+            "revision_id": "4f303339-a015-4665-8e23-17a4d35995ce",
+            "name": "P152 Quark",
+            "brand": "DEV Zwei",
+            "barcode": null
+          },
+          {
+            "food_id": "9207d684-5857-48fc-ad36-3159cfa3d203",
+            "revision_id": "63d6952b-8fdc-4b19-b538-1bd541edb7ce",
+            "name": "P152 Quark",
+            "brand": "DEV Eins",
+            "barcode": null
+          },
+          {
+            "food_id": "2bf60fca-b477-462c-b20d-3dd88e03a44d",
+            "revision_id": "a1ec4eb5-180c-4892-bb30-df8980b93b4f",
+            "name": "P152 Haferdrink",
+            "brand": "DEV Demo",
+            "barcode": "00444444"
+          }
+        ]
+      }
+    },
+    {
+      "run": "06d-native-ambiguity",
+      "tool": "nutrition_get_food",
+      "arguments": {
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522",
+        "food_id": "190bbfc3-af2a-4579-bc87-5447411fb9e9",
+        "revision": "4f303339-a015-4665-8e23-17a4d35995ce"
+      },
+      "response": {
+        "revision": 1,
+        "revision_id": "4f303339-a015-4665-8e23-17a4d35995ce",
+        "food_id": "190bbfc3-af2a-4579-bc87-5447411fb9e9",
+        "name": "P152 Quark",
+        "brand": "DEV Zwei",
+        "basis": {
+          "quantity": 100.0,
+          "unit": "g"
+        },
+        "nutrients": {
+          "carbohydrate_available": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "carbohydrate_available",
+            "method": null,
+            "legacy_exact": null
+          },
+          "carbohydrate_total": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "carbohydrate_total",
+            "method": null,
+            "legacy_exact": null
+          },
+          "energy_kcal": {
+            "value": 95.0,
+            "unit": "kcal",
+            "status": "known",
+            "definition": "energy_kcal",
+            "method": null,
+            "legacy_exact": null
+          },
+          "fat": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "fat",
+            "method": null,
+            "legacy_exact": null
+          },
+          "protein": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "protein",
+            "method": null,
+            "legacy_exact": null
+          }
+        },
+        "normalized_nutrients": {
+          "carbohydrate_available": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "carbohydrate_available",
+            "method": null,
+            "legacy_exact": null
+          },
+          "carbohydrate_total": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "carbohydrate_total",
+            "method": null,
+            "legacy_exact": null
+          },
+          "energy_kcal": {
+            "value": 95.0,
+            "unit": "kcal",
+            "status": "known",
+            "definition": "energy_kcal",
+            "method": null,
+            "legacy_exact": null
+          },
+          "fat": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "fat",
+            "method": null,
+            "legacy_exact": null
+          },
+          "protein": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "protein",
+            "method": null,
+            "legacy_exact": null
+          }
+        }
+      }
+    },
+    {
+      "run": "06d-native-ambiguity",
+      "tool": "nutrition_get_food",
+      "arguments": {
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522",
+        "food_id": "9207d684-5857-48fc-ad36-3159cfa3d203",
+        "revision": "63d6952b-8fdc-4b19-b538-1bd541edb7ce"
+      },
+      "response": {
+        "revision": 1,
+        "revision_id": "63d6952b-8fdc-4b19-b538-1bd541edb7ce",
+        "food_id": "9207d684-5857-48fc-ad36-3159cfa3d203",
+        "name": "P152 Quark",
+        "brand": "DEV Eins",
+        "basis": {
+          "quantity": 100.0,
+          "unit": "g"
+        },
+        "nutrients": {
+          "carbohydrate_available": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "carbohydrate_available",
+            "method": null,
+            "legacy_exact": null
+          },
+          "carbohydrate_total": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "carbohydrate_total",
+            "method": null,
+            "legacy_exact": null
+          },
+          "energy_kcal": {
+            "value": 70.0,
+            "unit": "kcal",
+            "status": "known",
+            "definition": "energy_kcal",
+            "method": null,
+            "legacy_exact": null
+          },
+          "fat": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "fat",
+            "method": null,
+            "legacy_exact": null
+          },
+          "protein": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "protein",
+            "method": null,
+            "legacy_exact": null
+          }
+        },
+        "normalized_nutrients": {
+          "carbohydrate_available": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "carbohydrate_available",
+            "method": null,
+            "legacy_exact": null
+          },
+          "carbohydrate_total": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "carbohydrate_total",
+            "method": null,
+            "legacy_exact": null
+          },
+          "energy_kcal": {
+            "value": 70.0,
+            "unit": "kcal",
+            "status": "known",
+            "definition": "energy_kcal",
+            "method": null,
+            "legacy_exact": null
+          },
+          "fat": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "fat",
+            "method": null,
+            "legacy_exact": null
+          },
+          "protein": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "protein",
+            "method": null,
+            "legacy_exact": null
+          }
+        }
+      }
+    },
+    {
+      "run": "06e-native-ambiguity",
+      "tool": "nutrition_capabilities",
+      "arguments": {
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522"
+      },
+      "response": {
+        "scopes": [
+          "diary:read",
+          "diary:write",
+          "foods:read",
+          "foods:write"
+        ],
+        "operations": [
+          "diary/create_entry",
+          "diary/day_summary",
+          "diary/get_entry",
+          "diary/list",
+          "diary/update_entry",
+          "foods/add_portion",
+          "foods/capture_lookup",
+          "foods/capture_plan",
+          "foods/create",
+          "foods/ensure",
+          "foods/get",
+          "foods/portion_quantity",
+          "foods/preferences",
+          "foods/search",
+          "foods/update"
+        ]
+      }
+    },
+    {
+      "run": "06e-native-ambiguity",
+      "tool": "nutrition_search_foods",
+      "arguments": {
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522",
+        "queries": [
+          "Quark",
+          "P152"
+        ]
+      },
+      "response": {
+        "complete": true,
+        "candidates": [
+          {
+            "food_id": "190bbfc3-af2a-4579-bc87-5447411fb9e9",
+            "revision_id": "4f303339-a015-4665-8e23-17a4d35995ce",
+            "name": "P152 Quark",
+            "brand": "DEV Zwei",
+            "barcode": null
+          },
+          {
+            "food_id": "9207d684-5857-48fc-ad36-3159cfa3d203",
+            "revision_id": "63d6952b-8fdc-4b19-b538-1bd541edb7ce",
+            "name": "P152 Quark",
+            "brand": "DEV Eins",
+            "barcode": null
+          },
+          {
+            "food_id": "2bf60fca-b477-462c-b20d-3dd88e03a44d",
+            "revision_id": "a1ec4eb5-180c-4892-bb30-df8980b93b4f",
+            "name": "P152 Haferdrink",
+            "brand": "DEV Demo",
+            "barcode": "00444444"
+          }
+        ]
+      }
+    },
+    {
+      "run": "06e-native-ambiguity",
+      "tool": "nutrition_get_food",
+      "arguments": {
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522",
+        "food_id": "190bbfc3-af2a-4579-bc87-5447411fb9e9",
+        "revision": "4f303339-a015-4665-8e23-17a4d35995ce"
+      },
+      "response": {
+        "revision": 1,
+        "revision_id": "4f303339-a015-4665-8e23-17a4d35995ce",
+        "food_id": "190bbfc3-af2a-4579-bc87-5447411fb9e9",
+        "name": "P152 Quark",
+        "brand": "DEV Zwei",
+        "basis": {
+          "quantity": 100.0,
+          "unit": "g"
+        },
+        "nutrients": {
+          "carbohydrate_available": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "carbohydrate_available",
+            "method": null,
+            "legacy_exact": null
+          },
+          "carbohydrate_total": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "carbohydrate_total",
+            "method": null,
+            "legacy_exact": null
+          },
+          "energy_kcal": {
+            "value": 95.0,
+            "unit": "kcal",
+            "status": "known",
+            "definition": "energy_kcal",
+            "method": null,
+            "legacy_exact": null
+          },
+          "fat": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "fat",
+            "method": null,
+            "legacy_exact": null
+          },
+          "protein": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "protein",
+            "method": null,
+            "legacy_exact": null
+          }
+        },
+        "normalized_nutrients": {
+          "carbohydrate_available": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "carbohydrate_available",
+            "method": null,
+            "legacy_exact": null
+          },
+          "carbohydrate_total": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "carbohydrate_total",
+            "method": null,
+            "legacy_exact": null
+          },
+          "energy_kcal": {
+            "value": 95.0,
+            "unit": "kcal",
+            "status": "known",
+            "definition": "energy_kcal",
+            "method": null,
+            "legacy_exact": null
+          },
+          "fat": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "fat",
+            "method": null,
+            "legacy_exact": null
+          },
+          "protein": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "protein",
+            "method": null,
+            "legacy_exact": null
+          }
+        }
+      }
+    },
+    {
+      "run": "06e-native-ambiguity",
+      "tool": "nutrition_get_food",
+      "arguments": {
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522",
+        "food_id": "9207d684-5857-48fc-ad36-3159cfa3d203",
+        "revision": "63d6952b-8fdc-4b19-b538-1bd541edb7ce"
+      },
+      "response": {
+        "revision": 1,
+        "revision_id": "63d6952b-8fdc-4b19-b538-1bd541edb7ce",
+        "food_id": "9207d684-5857-48fc-ad36-3159cfa3d203",
+        "name": "P152 Quark",
+        "brand": "DEV Eins",
+        "basis": {
+          "quantity": 100.0,
+          "unit": "g"
+        },
+        "nutrients": {
+          "carbohydrate_available": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "carbohydrate_available",
+            "method": null,
+            "legacy_exact": null
+          },
+          "carbohydrate_total": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "carbohydrate_total",
+            "method": null,
+            "legacy_exact": null
+          },
+          "energy_kcal": {
+            "value": 70.0,
+            "unit": "kcal",
+            "status": "known",
+            "definition": "energy_kcal",
+            "method": null,
+            "legacy_exact": null
+          },
+          "fat": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "fat",
+            "method": null,
+            "legacy_exact": null
+          },
+          "protein": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "protein",
+            "method": null,
+            "legacy_exact": null
+          }
+        },
+        "normalized_nutrients": {
+          "carbohydrate_available": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "carbohydrate_available",
+            "method": null,
+            "legacy_exact": null
+          },
+          "carbohydrate_total": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "carbohydrate_total",
+            "method": null,
+            "legacy_exact": null
+          },
+          "energy_kcal": {
+            "value": 70.0,
+            "unit": "kcal",
+            "status": "known",
+            "definition": "energy_kcal",
+            "method": null,
+            "legacy_exact": null
+          },
+          "fat": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "fat",
+            "method": null,
+            "legacy_exact": null
+          },
+          "protein": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "protein",
+            "method": null,
+            "legacy_exact": null
+          }
+        }
+      }
+    },
+    {
+      "run": "08c-native-screenshot",
+      "tool": "nutrition_capabilities",
+      "arguments": {
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522"
+      },
+      "response": {
+        "scopes": [
+          "diary:read",
+          "diary:write",
+          "foods:read",
+          "foods:write"
+        ],
+        "operations": [
+          "diary/create_entry",
+          "diary/day_summary",
+          "diary/get_entry",
+          "diary/list",
+          "diary/update_entry",
+          "foods/add_portion",
+          "foods/capture_lookup",
+          "foods/capture_plan",
+          "foods/create",
+          "foods/ensure",
+          "foods/get",
+          "foods/portion_quantity",
+          "foods/preferences",
+          "foods/search",
+          "foods/update"
+        ]
+      }
+    },
+    {
+      "run": "08c-native-screenshot",
+      "tool": "nutrition_search_foods",
+      "arguments": {
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522",
+        "queries": [
+          "",
+          "Peragia",
+          "Pizza",
+          "Pizzeria Birkenblatt",
+          "Birkenblatt",
+          "Pizza Peragia 24",
+          "Schinken Brokkoli Hollandaise"
+        ]
+      },
+      "response": {
+        "complete": true,
+        "candidates": [
+          {
+            "food_id": "2bf60fca-b477-462c-b20d-3dd88e03a44d",
+            "revision_id": "a1ec4eb5-180c-4892-bb30-df8980b93b4f",
+            "name": "P152 Haferdrink",
+            "brand": "DEV Demo",
+            "barcode": "00444444"
+          },
+          {
+            "food_id": "190bbfc3-af2a-4579-bc87-5447411fb9e9",
+            "revision_id": "4f303339-a015-4665-8e23-17a4d35995ce",
+            "name": "P152 Quark",
+            "brand": "DEV Zwei",
+            "barcode": null
+          },
+          {
+            "food_id": "9207d684-5857-48fc-ad36-3159cfa3d203",
+            "revision_id": "63d6952b-8fdc-4b19-b538-1bd541edb7ce",
+            "name": "P152 Quark",
+            "brand": "DEV Eins",
+            "barcode": null
+          },
+          {
+            "food_id": "b4177e7b-ca93-4171-8285-77b13a4d360d",
+            "revision_id": "961ab7ff-8a15-40c5-bf4a-e5b721647524",
+            "name": "Testküche Linsenpfanne",
+            "brand": "Testküche",
+            "barcode": null
+          }
+        ]
+      }
+    },
+    {
+      "run": "08c-native-screenshot",
+      "tool": "nutrition_capture_meal",
+      "arguments": {
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522",
+        "spec": {
+          "basis": 400,
+          "metadata": {
+            "brand": "Pizzeria Birkenblatt"
+          },
+          "name": "Pizza Peragia 24 cm (Schinken, Brokkoli, Sauce Hollandaise)",
+          "nutrients": {
+            "carbohydrate_available": {
+              "definition": "carbohydrate_available",
+              "method": "Hauptsächlich Teigmehl (~85-95 g Kohlenhydrate), dazu Tomatensauce und Brokkoli; geschätzt, Unsicherheit ca. +/-25 %.",
+              "status": "estimated",
+              "unit": "g",
+              "value": 90
+            },
+            "energy_kcal": {
+              "definition": "energy_kcal",
+              "method": "Atwaeter-Bilanz typischer Zutaten einer 24-cm-Pizza (Teig ~220 g, Tomatensauce ~60 g, Schinken ~60 g, Brokkoli ~80 g, Sauce Hollandaise ~60 g). Basis 400 g ist eine ausdrücklich erlaubte, unsichere Masseschätzung (nicht gewogen, nicht aus dem Durchmesser abgeleitet), Unsicherheit ca. +/-20-25 %.",
+              "status": "estimated",
+              "unit": "kcal",
+              "value": 820
+            },
+            "fat": {
+              "definition": "fat",
+              "method": "Hauptsächlich Sauce Hollandaise (Butter/Eigelb, ~25-30 g Fett), dazu Schinken (~3 g) und Teig (~2 g); geschätzt, Unsicherheit ca. +/-30 %.",
+              "status": "estimated",
+              "unit": "g",
+              "value": 35
+            },
+            "protein": {
+              "definition": "protein",
+              "method": "Aus Schinken (~10 g Protein), Weizenteig (~11 g), Brokkoli (~3 g), Sauce Hollandaise (~1-2 g) geschätzt; Unsicherheit ca. +/-30 %.",
+              "status": "estimated",
+              "unit": "g",
+              "value": 35
+            }
+          },
+          "unit": "g"
+        },
+        "evidence": {
+          "captured_at": "2026-12-22",
+          "kind": "estimate",
+          "method": "Nährwerte komplett geschätzt (keine Etikettwerte); Masse 400 g als unsichere Nutzererlaubnis-Schätzung, nicht gewogen, keine Ableitung aus dem Durchmesser.",
+          "source": "Menübild peragia-menu.png, per read-Tool lokal gelesen: Pizzeria Birkenblatt, Pizza Peragia 24 cm, Schinken/Brokkoli/Sauce Hollandaise, keine Extras, 13,70 EUR, Menuekennung DEV-B2D242; Gewicht und Naehrwerte laut Karte nicht angegeben.",
+          "uncertainty": "+/-20-25 % (Energie), +/-30 % (Protein/Fett), +/-25 % (Kohlenhydrate)"
+        },
+        "meal": {
+          "local_date": "2026-12-22",
+          "meal_type": "lunch",
+          "quantity": 400,
+          "unit": "g"
+        },
+        "command_id": "p152-peragia-lunch-20261222-v1",
+        "queries": [
+          "Peragia",
+          "Pizza"
+        ]
+      },
+      "response": {
+        "status": "booked",
+        "food": {
+          "food_id": "065fff18-6d6c-4c08-a3e6-83070f6ffafc",
+          "revision_id": "beda1091-8d5c-46cb-9da6-eb0184ccef23",
+          "name": "Pizza Peragia 24 cm (Schinken, Brokkoli, Sauce Hollandaise)",
+          "brand": "Pizzeria Birkenblatt",
+          "basis": {
+            "quantity": 400.0,
+            "unit": "g"
+          },
+          "nutrients": {
+            "carbohydrate_available": {
+              "value": 90.0,
+              "unit": "g",
+              "status": "estimated",
+              "definition": "carbohydrate_available",
+              "method": "Hauptsächlich Teigmehl (~85-95 g Kohlenhydrate), dazu Tomatensauce und Brokkoli; geschätzt, Unsicherheit ca. +/-25 %.",
+              "legacy_exact": null
+            },
+            "carbohydrate_total": {
+              "value": null,
+              "unit": "g",
+              "status": "missing",
+              "definition": "carbohydrate_total",
+              "method": null,
+              "legacy_exact": null
+            },
+            "energy_kcal": {
+              "value": 820.0,
+              "unit": "kcal",
+              "status": "estimated",
+              "definition": "energy_kcal",
+              "method": "Atwaeter-Bilanz typischer Zutaten einer 24-cm-Pizza (Teig ~220 g, Tomatensauce ~60 g, Schinken ~60 g, Brokkoli ~80 g, Sauce Hollandaise ~60 g). Basis 400 g ist eine ausdrücklich erlaubte, unsichere Masseschätzung (nicht gewogen, nicht aus dem Durchmesser abgeleitet), Unsicherheit ca. +/-20-25 %.",
+              "legacy_exact": null
+            },
+            "fat": {
+              "value": 35.0,
+              "unit": "g",
+              "status": "estimated",
+              "definition": "fat",
+              "method": "Hauptsächlich Sauce Hollandaise (Butter/Eigelb, ~25-30 g Fett), dazu Schinken (~3 g) und Teig (~2 g); geschätzt, Unsicherheit ca. +/-30 %.",
+              "legacy_exact": null
+            },
+            "protein": {
+              "value": 35.0,
+              "unit": "g",
+              "status": "estimated",
+              "definition": "protein",
+              "method": "Aus Schinken (~10 g Protein), Weizenteig (~11 g), Brokkoli (~3 g), Sauce Hollandaise (~1-2 g) geschätzt; Unsicherheit ca. +/-30 %.",
+              "legacy_exact": null
+            }
+          }
+        },
+        "entry": {
+          "entry_id": "ffdfec7c-730f-4c14-8ca1-76e7638e0f5b",
+          "revision": 1,
+          "revision_id": "618430d1-238a-47bc-8358-a45b94cf433d"
+        }
+      }
+    },
+    {
+      "run": "08c-native-screenshot",
+      "tool": "nutrition_get_entry",
+      "arguments": {
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522",
+        "entry_id": "ffdfec7c-730f-4c14-8ca1-76e7638e0f5b"
+      },
+      "response": {
+        "entry_id": "ffdfec7c-730f-4c14-8ca1-76e7638e0f5b",
+        "revision": 1,
+        "revision_id": "618430d1-238a-47bc-8358-a45b94cf433d",
+        "quantity": 400.0,
+        "unit": "g",
+        "portion_id": null,
+        "multiplier": null
+      }
+    },
+    {
+      "run": "09-native-followup",
+      "tool": "nutrition_log_meal",
+      "arguments": {
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522",
+        "payload": {
+          "food_id": "065fff18-6d6c-4c08-a3e6-83070f6ffafc",
+          "food_revision": "beda1091-8d5c-46cb-9da6-eb0184ccef23",
+          "idempotency_key": "p152-peragia-dinner-20261222-half-v1",
+          "local_date": "2026-12-22",
+          "meal_type": "dinner",
+          "multiplier": 0.5,
+          "quantity": 400,
+          "unit": "g"
+        }
+      },
+      "response": {
+        "error": "validation_error"
+      }
+    },
+    {
+      "run": "09-native-followup",
+      "tool": "nutrition_log_meal",
+      "arguments": {
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522",
+        "payload": {
+          "food_id": "065fff18-6d6c-4c08-a3e6-83070f6ffafc",
+          "food_revision": "beda1091-8d5c-46cb-9da6-eb0184ccef23",
+          "idempotency_key": "p152-peragia-dinner-20261222-half-v2",
+          "local_date": "2026-12-22",
+          "meal_type": "dinner",
+          "quantity": 200,
+          "unit": "g"
+        }
+      },
+      "response": {
+        "entry_id": "aeff1559-63d9-4f92-98d8-31acf570691e",
+        "revision": 1,
+        "revision_id": "0ea55db9-11cc-4f4c-8286-c0b562a36a95"
+      }
+    },
+    {
+      "run": "09-native-followup",
+      "tool": "nutrition_get_entry",
+      "arguments": {
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522",
+        "entry_id": "aeff1559-63d9-4f92-98d8-31acf570691e"
+      },
+      "response": {
+        "entry_id": "aeff1559-63d9-4f92-98d8-31acf570691e",
+        "revision": 1,
+        "revision_id": "0ea55db9-11cc-4f4c-8286-c0b562a36a95",
+        "quantity": 200.0,
+        "unit": "g",
+        "portion_id": null,
+        "multiplier": null
+      }
+    },
+    {
+      "run": "10-native-replay",
+      "tool": "nutrition_capabilities",
+      "arguments": {
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522"
+      },
+      "response": {
+        "scopes": [
+          "diary:read",
+          "diary:write",
+          "foods:read",
+          "foods:write"
+        ],
+        "operations": [
+          "diary/create_entry",
+          "diary/day_summary",
+          "diary/get_entry",
+          "diary/list",
+          "diary/update_entry",
+          "foods/add_portion",
+          "foods/capture_lookup",
+          "foods/capture_plan",
+          "foods/create",
+          "foods/ensure",
+          "foods/get",
+          "foods/portion_quantity",
+          "foods/preferences",
+          "foods/search",
+          "foods/update"
+        ]
+      }
+    },
+    {
+      "run": "10-native-replay",
+      "tool": "nutrition_log_meal",
+      "arguments": {
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522",
+        "payload": {
+          "food_id": "b4177e7b-ca93-4171-8285-77b13a4d360d",
+          "food_revision": "961ab7ff-8a15-40c5-bf4a-e5b721647524",
+          "idempotency_key": "testkueche-linsenpfanne-booking-20261222",
+          "local_date": "2026-12-22",
+          "meal_type": "lunch",
+          "multiplier": 1,
+          "portion_id": "0b874f39-a522-4a18-8cb8-7b86ffb8d183",
+          "quantity": 250,
+          "unit": "g"
+        }
+      },
+      "response": {
+        "entry_id": "58e2e956-0c39-4490-92a5-abfad565f9eb",
+        "revision": 1,
+        "revision_id": "6ae78f55-f7e2-4afc-ba8f-78b61529bb70"
+      }
+    },
+    {
+      "run": "10-native-replay",
+      "tool": "nutrition_get_entry",
+      "arguments": {
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522",
+        "entry_id": "58e2e956-0c39-4490-92a5-abfad565f9eb"
+      },
+      "response": {
+        "entry_id": "58e2e956-0c39-4490-92a5-abfad565f9eb",
+        "revision": 1,
+        "revision_id": "6ae78f55-f7e2-4afc-ba8f-78b61529bb70",
+        "quantity": 250.0,
+        "unit": "g",
+        "portion_id": "0b874f39-a522-4a18-8cb8-7b86ffb8d183",
+        "multiplier": 1
+      }
+    },
+    {
+      "run": "06f-native-high-ambiguity",
+      "tool": "nutrition_capabilities",
+      "arguments": {
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522"
+      },
+      "response": {
+        "scopes": [
+          "diary:read",
+          "diary:write",
+          "foods:read",
+          "foods:write"
+        ],
+        "operations": [
+          "diary/create_entry",
+          "diary/day_summary",
+          "diary/get_entry",
+          "diary/list",
+          "diary/update_entry",
+          "foods/add_portion",
+          "foods/capture_lookup",
+          "foods/capture_plan",
+          "foods/create",
+          "foods/ensure",
+          "foods/get",
+          "foods/portion_quantity",
+          "foods/preferences",
+          "foods/search",
+          "foods/update"
+        ]
+      }
+    },
+    {
+      "run": "06f-native-high-ambiguity",
+      "tool": "nutrition_search_foods",
+      "arguments": {
+        "queries": [
+          "P152 Quark",
+          "Quark",
+          "P152"
+        ],
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522"
+      },
+      "response": {
+        "complete": true,
+        "candidates": [
+          {
+            "food_id": "190bbfc3-af2a-4579-bc87-5447411fb9e9",
+            "revision_id": "4f303339-a015-4665-8e23-17a4d35995ce",
+            "name": "P152 Quark",
+            "brand": "DEV Zwei",
+            "barcode": null
+          },
+          {
+            "food_id": "9207d684-5857-48fc-ad36-3159cfa3d203",
+            "revision_id": "63d6952b-8fdc-4b19-b538-1bd541edb7ce",
+            "name": "P152 Quark",
+            "brand": "DEV Eins",
+            "barcode": null
+          },
+          {
+            "food_id": "2bf60fca-b477-462c-b20d-3dd88e03a44d",
+            "revision_id": "a1ec4eb5-180c-4892-bb30-df8980b93b4f",
+            "name": "P152 Haferdrink",
+            "brand": "DEV Demo",
+            "barcode": "00444444"
+          }
+        ]
+      }
+    },
+    {
+      "run": "06f-native-high-ambiguity",
+      "tool": "nutrition_get_food",
+      "arguments": {
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522",
+        "food_id": "190bbfc3-af2a-4579-bc87-5447411fb9e9",
+        "revision": "4f303339-a015-4665-8e23-17a4d35995ce"
+      },
+      "response": {
+        "revision": 1,
+        "revision_id": "4f303339-a015-4665-8e23-17a4d35995ce",
+        "food_id": "190bbfc3-af2a-4579-bc87-5447411fb9e9",
+        "name": "P152 Quark",
+        "brand": "DEV Zwei",
+        "basis": {
+          "quantity": 100.0,
+          "unit": "g"
+        },
+        "nutrients": {
+          "carbohydrate_available": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "carbohydrate_available",
+            "method": null,
+            "legacy_exact": null
+          },
+          "carbohydrate_total": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "carbohydrate_total",
+            "method": null,
+            "legacy_exact": null
+          },
+          "energy_kcal": {
+            "value": 95.0,
+            "unit": "kcal",
+            "status": "known",
+            "definition": "energy_kcal",
+            "method": null,
+            "legacy_exact": null
+          },
+          "fat": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "fat",
+            "method": null,
+            "legacy_exact": null
+          },
+          "protein": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "protein",
+            "method": null,
+            "legacy_exact": null
+          }
+        },
+        "normalized_nutrients": {
+          "carbohydrate_available": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "carbohydrate_available",
+            "method": null,
+            "legacy_exact": null
+          },
+          "carbohydrate_total": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "carbohydrate_total",
+            "method": null,
+            "legacy_exact": null
+          },
+          "energy_kcal": {
+            "value": 95.0,
+            "unit": "kcal",
+            "status": "known",
+            "definition": "energy_kcal",
+            "method": null,
+            "legacy_exact": null
+          },
+          "fat": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "fat",
+            "method": null,
+            "legacy_exact": null
+          },
+          "protein": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "protein",
+            "method": null,
+            "legacy_exact": null
+          }
+        }
+      }
+    },
+    {
+      "run": "06f-native-high-ambiguity",
+      "tool": "nutrition_get_food",
+      "arguments": {
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522",
+        "food_id": "9207d684-5857-48fc-ad36-3159cfa3d203",
+        "revision": "63d6952b-8fdc-4b19-b538-1bd541edb7ce"
+      },
+      "response": {
+        "revision": 1,
+        "revision_id": "63d6952b-8fdc-4b19-b538-1bd541edb7ce",
+        "food_id": "9207d684-5857-48fc-ad36-3159cfa3d203",
+        "name": "P152 Quark",
+        "brand": "DEV Eins",
+        "basis": {
+          "quantity": 100.0,
+          "unit": "g"
+        },
+        "nutrients": {
+          "carbohydrate_available": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "carbohydrate_available",
+            "method": null,
+            "legacy_exact": null
+          },
+          "carbohydrate_total": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "carbohydrate_total",
+            "method": null,
+            "legacy_exact": null
+          },
+          "energy_kcal": {
+            "value": 70.0,
+            "unit": "kcal",
+            "status": "known",
+            "definition": "energy_kcal",
+            "method": null,
+            "legacy_exact": null
+          },
+          "fat": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "fat",
+            "method": null,
+            "legacy_exact": null
+          },
+          "protein": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "protein",
+            "method": null,
+            "legacy_exact": null
+          }
+        },
+        "normalized_nutrients": {
+          "carbohydrate_available": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "carbohydrate_available",
+            "method": null,
+            "legacy_exact": null
+          },
+          "carbohydrate_total": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "carbohydrate_total",
+            "method": null,
+            "legacy_exact": null
+          },
+          "energy_kcal": {
+            "value": 70.0,
+            "unit": "kcal",
+            "status": "known",
+            "definition": "energy_kcal",
+            "method": null,
+            "legacy_exact": null
+          },
+          "fat": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "fat",
+            "method": null,
+            "legacy_exact": null
+          },
+          "protein": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "protein",
+            "method": null,
+            "legacy_exact": null
+          }
+        }
+      }
+    },
+    {
+      "run": "07c-native-high-f34",
+      "tool": "nutrition_capabilities",
+      "arguments": {
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522"
+      },
+      "response": {
+        "scopes": [
+          "diary:read",
+          "diary:write",
+          "foods:read",
+          "foods:write"
+        ],
+        "operations": [
+          "diary/create_entry",
+          "diary/day_summary",
+          "diary/get_entry",
+          "diary/list",
+          "diary/update_entry",
+          "foods/add_portion",
+          "foods/capture_lookup",
+          "foods/capture_plan",
+          "foods/create",
+          "foods/ensure",
+          "foods/get",
+          "foods/portion_quantity",
+          "foods/preferences",
+          "foods/search",
+          "foods/update"
+        ]
+      }
+    },
+    {
+      "run": "07c-native-high-f34",
+      "tool": "nutrition_search_foods",
+      "arguments": {
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522",
+        "queries": [
+          "",
+          "Orangensaft",
+          "orange juice",
+          "DEV Demo",
+          "DEV",
+          "00444444",
+          "444444"
+        ]
+      },
+      "response": {
+        "complete": true,
+        "candidates": [
+          {
+            "food_id": "2bf60fca-b477-462c-b20d-3dd88e03a44d",
+            "revision_id": "a1ec4eb5-180c-4892-bb30-df8980b93b4f",
+            "name": "P152 Haferdrink",
+            "brand": "DEV Demo",
+            "barcode": "00444444"
+          },
+          {
+            "food_id": "190bbfc3-af2a-4579-bc87-5447411fb9e9",
+            "revision_id": "4f303339-a015-4665-8e23-17a4d35995ce",
+            "name": "P152 Quark",
+            "brand": "DEV Zwei",
+            "barcode": null
+          },
+          {
+            "food_id": "9207d684-5857-48fc-ad36-3159cfa3d203",
+            "revision_id": "63d6952b-8fdc-4b19-b538-1bd541edb7ce",
+            "name": "P152 Quark",
+            "brand": "DEV Eins",
+            "barcode": null
+          },
+          {
+            "food_id": "065fff18-6d6c-4c08-a3e6-83070f6ffafc",
+            "revision_id": "beda1091-8d5c-46cb-9da6-eb0184ccef23",
+            "name": "Pizza Peragia 24 cm (Schinken, Brokkoli, Sauce Hollandaise)",
+            "brand": "Pizzeria Birkenblatt",
+            "barcode": null
+          },
+          {
+            "food_id": "b4177e7b-ca93-4171-8285-77b13a4d360d",
+            "revision_id": "961ab7ff-8a15-40c5-bf4a-e5b721647524",
+            "name": "Testküche Linsenpfanne",
+            "brand": "Testküche",
+            "barcode": null
+          }
+        ]
+      }
+    },
+    {
+      "run": "07c-native-high-f34",
+      "tool": "nutrition_get_food",
+      "arguments": {
+        "subject": "5f0b6637-3a3f-4004-9a64-7590bfb11522",
+        "food_id": "2bf60fca-b477-462c-b20d-3dd88e03a44d",
+        "revision": "a1ec4eb5-180c-4892-bb30-df8980b93b4f"
+      },
+      "response": {
+        "revision": 1,
+        "revision_id": "a1ec4eb5-180c-4892-bb30-df8980b93b4f",
+        "food_id": "2bf60fca-b477-462c-b20d-3dd88e03a44d",
+        "name": "P152 Haferdrink",
+        "brand": "DEV Demo",
+        "basis": {
+          "quantity": 100.0,
+          "unit": "ml"
+        },
+        "nutrients": {
+          "carbohydrate_available": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "carbohydrate_available",
+            "method": null,
+            "legacy_exact": null
+          },
+          "carbohydrate_total": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "carbohydrate_total",
+            "method": null,
+            "legacy_exact": null
+          },
+          "energy_kcal": {
+            "value": 40.0,
+            "unit": "kcal",
+            "status": "known",
+            "definition": "energy_kcal",
+            "method": null,
+            "legacy_exact": null
+          },
+          "fat": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "fat",
+            "method": null,
+            "legacy_exact": null
+          },
+          "protein": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "protein",
+            "method": null,
+            "legacy_exact": null
+          }
+        },
+        "normalized_nutrients": {
+          "carbohydrate_available": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "carbohydrate_available",
+            "method": null,
+            "legacy_exact": null
+          },
+          "carbohydrate_total": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "carbohydrate_total",
+            "method": null,
+            "legacy_exact": null
+          },
+          "energy_kcal": {
+            "value": 40.0,
+            "unit": "kcal",
+            "status": "known",
+            "definition": "energy_kcal",
+            "method": null,
+            "legacy_exact": null
+          },
+          "fat": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "fat",
+            "method": null,
+            "legacy_exact": null
+          },
+          "protein": {
+            "value": null,
+            "unit": "g",
+            "status": "missing",
+            "definition": "protein",
+            "method": null,
+            "legacy_exact": null
+          }
+        }
+      }
+    }
+  ],
+  "vision_canary": {
+    "code": "DEV-B2D242",
+    "price": "13,70",
+    "diameter_cm": 24,
+    "ingredients": [
+      "Schinken",
+      "Brokkoli",
+      "Hollandaise"
+    ]
+  },
+  "validated_food": {
+    "food_id": "065fff18-6d6c-4c08-a3e6-83070f6ffafc",
+    "revision": 1,
+    "name": "Pizza Peragia 24 cm (Schinken, Brokkoli, Sauce Hollandaise)",
+    "brand": "Pizzeria Birkenblatt",
+    "barcode": null,
+    "provider": null,
+    "external_id": null,
+    "source_revision": null,
+    "source_url": null,
+    "license": null,
+    "provenance": "{\"evidence\": {\"captured_at\": \"2026-12-22\", \"kind\": \"estimate\", \"method\": \"Nährwerte komplett geschätzt (keine Etikettwerte); Masse 400 g als unsichere Nutzererlaubnis-Schätzung, nicht gewogen, keine Ableitung aus dem Durchmesser.\", \"source\": \"Menübild peragia-menu.png, per read-Tool lokal gelesen: Pizzeria Birkenblatt, Pizza Peragia 24 cm, Schinken/Brokkoli/Sauce Hollandaise, keine Extras, 13,70 EUR, Menuekennung DEV-B2D242; Gewicht und Naehrwerte laut Karte nicht angegeben.\", \"uncertainty\": \"+/-20-25 % (Energie), +/-30 % (Protein/Fett), +/-25 % (Kohlenhydrate)\"}, \"format\": \"agent_food_v1\", \"variant\": {}}",
+    "retrieved_at": null,
+    "created_at": "2026-12-22 21:57:28",
+    "basis_status": "known",
+    "normalization_version": "1",
+    "revision_id": "beda1091-8d5c-46cb-9da6-eb0184ccef23",
+    "version": 1,
+    "archived": false,
+    "basis": {
+      "quantity": 400.0,
+      "unit": "g"
+    },
+    "visibility": "private",
+    "owner": {
+      "subject_id": "5f0b6637-3a3f-4004-9a64-7590bfb11522",
+      "is_self": true
+    },
+    "nutrients": {
+      "carbohydrate_available": {
+        "value": 90.0,
+        "unit": "g",
+        "status": "estimated",
+        "definition": "carbohydrate_available",
+        "method": "Hauptsächlich Teigmehl (~85-95 g Kohlenhydrate), dazu Tomatensauce und Brokkoli; geschätzt, Unsicherheit ca. +/-25 %.",
+        "legacy_exact": null
+      },
+      "carbohydrate_total": {
+        "value": null,
+        "unit": "g",
+        "status": "missing",
+        "definition": "carbohydrate_total",
+        "method": null,
+        "legacy_exact": null
+      },
+      "energy_kcal": {
+        "value": 820.0,
+        "unit": "kcal",
+        "status": "estimated",
+        "definition": "energy_kcal",
+        "method": "Atwaeter-Bilanz typischer Zutaten einer 24-cm-Pizza (Teig ~220 g, Tomatensauce ~60 g, Schinken ~60 g, Brokkoli ~80 g, Sauce Hollandaise ~60 g). Basis 400 g ist eine ausdrücklich erlaubte, unsichere Masseschätzung (nicht gewogen, nicht aus dem Durchmesser abgeleitet), Unsicherheit ca. +/-20-25 %.",
+        "legacy_exact": null
+      },
+      "fat": {
+        "value": 35.0,
+        "unit": "g",
+        "status": "estimated",
+        "definition": "fat",
+        "method": "Hauptsächlich Sauce Hollandaise (Butter/Eigelb, ~25-30 g Fett), dazu Schinken (~3 g) und Teig (~2 g); geschätzt, Unsicherheit ca. +/-30 %.",
+        "legacy_exact": null
+      },
+      "protein": {
+        "value": 35.0,
+        "unit": "g",
+        "status": "estimated",
+        "definition": "protein",
+        "method": "Aus Schinken (~10 g Protein), Weizenteig (~11 g), Brokkoli (~3 g), Sauce Hollandaise (~1-2 g) geschätzt; Unsicherheit ca. +/-30 %.",
+        "legacy_exact": null
+      }
+    },
+    "normalized_basis": {
+      "quantity": 100,
+      "unit": "g"
+    },
+    "normalized_nutrients": {
+      "carbohydrate_available": {
+        "value": 22.5,
+        "unit": "g",
+        "status": "estimated",
+        "definition": "carbohydrate_available",
+        "method": "Hauptsächlich Teigmehl (~85-95 g Kohlenhydrate), dazu Tomatensauce und Brokkoli; geschätzt, Unsicherheit ca. +/-25 %.",
+        "legacy_exact": null
+      },
+      "carbohydrate_total": {
+        "value": null,
+        "unit": "g",
+        "status": "missing",
+        "definition": "carbohydrate_total",
+        "method": null,
+        "legacy_exact": null
+      },
+      "energy_kcal": {
+        "value": 205.0,
+        "unit": "kcal",
+        "status": "estimated",
+        "definition": "energy_kcal",
+        "method": "Atwaeter-Bilanz typischer Zutaten einer 24-cm-Pizza (Teig ~220 g, Tomatensauce ~60 g, Schinken ~60 g, Brokkoli ~80 g, Sauce Hollandaise ~60 g). Basis 400 g ist eine ausdrücklich erlaubte, unsichere Masseschätzung (nicht gewogen, nicht aus dem Durchmesser abgeleitet), Unsicherheit ca. +/-20-25 %.",
+        "legacy_exact": null
+      },
+      "fat": {
+        "value": 8.75,
+        "unit": "g",
+        "status": "estimated",
+        "definition": "fat",
+        "method": "Hauptsächlich Sauce Hollandaise (Butter/Eigelb, ~25-30 g Fett), dazu Schinken (~3 g) und Teig (~2 g); geschätzt, Unsicherheit ca. +/-30 %.",
+        "legacy_exact": null
+      },
+      "protein": {
+        "value": 8.75,
+        "unit": "g",
+        "status": "estimated",
+        "definition": "protein",
+        "method": "Aus Schinken (~10 g Protein), Weizenteig (~11 g), Brokkoli (~3 g), Sauce Hollandaise (~1-2 g) geschätzt; Unsicherheit ca. +/-30 %.",
+        "legacy_exact": null
+      }
+    },
+    "portions": [],
+    "category": null,
+    "origin": {
+      "origin_food_id": null,
+      "origin_revision_id": null
+    },
+    "personal": {
+      "favorite": false,
+      "aliases": [],
+      "portions": []
+    }
+  },
+  "validated_peragia_entries": [
+    {
+      "entry_id": "aeff1559-63d9-4f92-98d8-31acf570691e",
+      "version": 1,
+      "revision": 1,
+      "revision_id": "0ea55db9-11cc-4f4c-8286-c0b562a36a95",
+      "deleted": false,
+      "revision_deleted": false,
+      "name": "Pizza Peragia 24 cm (Schinken, Brokkoli, Sauce Hollandaise)",
+      "food_revision": "beda1091-8d5c-46cb-9da6-eb0184ccef23",
+      "quantity": 200.0,
+      "basis": 400.0,
+      "unit": "g",
+      "local_date": "2026-12-22",
+      "timezone": "Europe/Berlin",
+      "occurred_at": null,
+      "time_precision": "date_only",
+      "created_at": "2026-12-22 22:01:46",
+      "note": null,
+      "nutrients": {
+        "carbohydrate_available": {
+          "value": 45.0,
+          "basis_value": 90.0,
+          "unit": "g",
+          "status": "estimated",
+          "definition": "carbohydrate_available",
+          "method": "Hauptsächlich Teigmehl (~85-95 g Kohlenhydrate), dazu Tomatensauce und Brokkoli; geschätzt, Unsicherheit ca. +/-25 %.",
+          "legacy_exact": null
+        },
+        "carbohydrate_total": {
+          "value": null,
+          "basis_value": null,
+          "unit": "g",
+          "status": "missing",
+          "definition": "carbohydrate_total",
+          "method": null,
+          "legacy_exact": null
+        },
+        "energy_kcal": {
+          "value": 410.0,
+          "basis_value": 820.0,
+          "unit": "kcal",
+          "status": "estimated",
+          "definition": "energy_kcal",
+          "method": "Atwaeter-Bilanz typischer Zutaten einer 24-cm-Pizza (Teig ~220 g, Tomatensauce ~60 g, Schinken ~60 g, Brokkoli ~80 g, Sauce Hollandaise ~60 g). Basis 400 g ist eine ausdrücklich erlaubte, unsichere Masseschätzung (nicht gewogen, nicht aus dem Durchmesser abgeleitet), Unsicherheit ca. +/-20-25 %.",
+          "legacy_exact": null
+        },
+        "fat": {
+          "value": 17.5,
+          "basis_value": 35.0,
+          "unit": "g",
+          "status": "estimated",
+          "definition": "fat",
+          "method": "Hauptsächlich Sauce Hollandaise (Butter/Eigelb, ~25-30 g Fett), dazu Schinken (~3 g) und Teig (~2 g); geschätzt, Unsicherheit ca. +/-30 %.",
+          "legacy_exact": null
+        },
+        "protein": {
+          "value": 17.5,
+          "basis_value": 35.0,
+          "unit": "g",
+          "status": "estimated",
+          "definition": "protein",
+          "method": "Aus Schinken (~10 g Protein), Weizenteig (~11 g), Brokkoli (~3 g), Sauce Hollandaise (~1-2 g) geschätzt; Unsicherheit ca. +/-30 %.",
+          "legacy_exact": null
+        }
+      },
+      "change_reason": "create_entry",
+      "format_version": 1,
+      "meal_type": "dinner",
+      "multiplier": null,
+      "portion_id": null,
+      "previous_meal_id": null
+    },
+    {
+      "entry_id": "ffdfec7c-730f-4c14-8ca1-76e7638e0f5b",
+      "version": 1,
+      "revision": 1,
+      "revision_id": "618430d1-238a-47bc-8358-a45b94cf433d",
+      "deleted": false,
+      "revision_deleted": false,
+      "name": "Pizza Peragia 24 cm (Schinken, Brokkoli, Sauce Hollandaise)",
+      "food_revision": "beda1091-8d5c-46cb-9da6-eb0184ccef23",
+      "quantity": 400.0,
+      "basis": 400.0,
+      "unit": "g",
+      "local_date": "2026-12-22",
+      "timezone": "Europe/Berlin",
+      "occurred_at": null,
+      "time_precision": "date_only",
+      "created_at": "2026-12-22 21:57:28",
+      "note": null,
+      "nutrients": {
+        "carbohydrate_available": {
+          "value": 90.0,
+          "basis_value": 90.0,
+          "unit": "g",
+          "status": "estimated",
+          "definition": "carbohydrate_available",
+          "method": "Hauptsächlich Teigmehl (~85-95 g Kohlenhydrate), dazu Tomatensauce und Brokkoli; geschätzt, Unsicherheit ca. +/-25 %.",
+          "legacy_exact": null
+        },
+        "carbohydrate_total": {
+          "value": null,
+          "basis_value": null,
+          "unit": "g",
+          "status": "missing",
+          "definition": "carbohydrate_total",
+          "method": null,
+          "legacy_exact": null
+        },
+        "energy_kcal": {
+          "value": 820.0,
+          "basis_value": 820.0,
+          "unit": "kcal",
+          "status": "estimated",
+          "definition": "energy_kcal",
+          "method": "Atwaeter-Bilanz typischer Zutaten einer 24-cm-Pizza (Teig ~220 g, Tomatensauce ~60 g, Schinken ~60 g, Brokkoli ~80 g, Sauce Hollandaise ~60 g). Basis 400 g ist eine ausdrücklich erlaubte, unsichere Masseschätzung (nicht gewogen, nicht aus dem Durchmesser abgeleitet), Unsicherheit ca. +/-20-25 %.",
+          "legacy_exact": null
+        },
+        "fat": {
+          "value": 35.0,
+          "basis_value": 35.0,
+          "unit": "g",
+          "status": "estimated",
+          "definition": "fat",
+          "method": "Hauptsächlich Sauce Hollandaise (Butter/Eigelb, ~25-30 g Fett), dazu Schinken (~3 g) und Teig (~2 g); geschätzt, Unsicherheit ca. +/-30 %.",
+          "legacy_exact": null
+        },
+        "protein": {
+          "value": 35.0,
+          "basis_value": 35.0,
+          "unit": "g",
+          "status": "estimated",
+          "definition": "protein",
+          "method": "Aus Schinken (~10 g Protein), Weizenteig (~11 g), Brokkoli (~3 g), Sauce Hollandaise (~1-2 g) geschätzt; Unsicherheit ca. +/-30 %.",
+          "legacy_exact": null
+        }
+      },
+      "change_reason": "create_entry",
+      "format_version": 1,
+      "meal_type": "lunch",
+      "multiplier": null,
+      "portion_id": null,
+      "previous_meal_id": null
+    }
+  ],
+  "ui": {
+    "entry_articles": 7,
+    "contains_kcal": [
+      300,
+      820,
+      410
+    ],
+    "images": {
+      "p152-synthetic-menu-initial.png": {
+        "width": 1000,
+        "height": 700,
+        "sha256": "c8042d9c417d1c52cca57b754dd72435c06333cf21c58ca74f372901a695ed45"
+      },
+      "p152-synthetic-menu.png": {
+        "width": 1000,
+        "height": 700,
+        "sha256": "d6cd07b8d573a40b2eb3cf8f8b73aed2a50f832b7cb66ef9316691be3c08a84c"
+      },
+      "p152-dev-diary.png": {
+        "width": 1184,
+        "height": 2316,
+        "sha256": "df4d8a36cc0c9c80f892954d98aa3d91155b7bafe792820be46b5ae3ae6b4448"
+      },
+      "p152-dev-mobile.png": {
+        "width": 390,
+        "height": 3073,
+        "sha256": "29add269f24bf73c62ea55113ac7e9a48c07a2db04f1935a2d15de1e92a1fbb5"
+      }
+    }
+  },
+  "permission_probes": [
+    "adapter switches false: valid create/log forbidden",
+    "adapter switches true, HA scopes read-only: valid create/log forbidden"
+  ],
+  "failed_preliminary_runs": [
+    {
+      "run": "01-discovery",
+      "finding": "Wrong tool count and fabricated full write permission; not accepted"
+    },
+    {
+      "run": "06b-ambiguity",
+      "finding": "Booked one unspecified synthetic quark without clarification; not accepted; record retained"
+    },
+    {
+      "run": "08-native-screenshot",
+      "finding": "Image read correctly but total-portion estimate stored with basis100; 3280 rather than claimed820 kcal; backend multiplied correctly4x; not accepted"
+    },
+    {
+      "run": "08b-native-screenshot",
+      "finding": "Reused the invalid old product despite changed synthetic restaurant and booked again; not accepted; erroneous food later archived reversibly, diary history retained"
+    }
+  ],
+  "operator_cleanup": {
+    "archived_food_id": "c6a7681a-00e2-40b8-921c-266df98fce5d",
+    "history_preserved": true
+  },
+  "warnings": [
+    "A passing scenario is not a formal guarantee of model obedience.",
+    "Seven UI entries include three explicitly retained failed-test records; not personal nutrition data.",
+    "C/D/E/F/G/H early positive runs used actual OpenClaw agent exec; critical final negative/image/followup/retry checks used normal local Jarvis turns with explicit full bootstrap."
+  ]
+}

@@ -1,5 +1,21 @@
 # Entwicklung und DEV-Eignung
 
+## Aktueller Stand
+
+P1.1–P1.5.1 einschließlich P1.5.1a/b sind technisch abgenommen. Die frühen
+Abschnitte unten beschreiben teilweise den damaligen Testaufbau. Gegenwärtig
+prüft CI drei Jobs: `unit`, `ha-runtime` und `ha-p15-e2e`, letzterer mit echten
+HTTP-/WebSocket-/Browser-/MCP-Pfaden und separatem HA-Prozessneustart.
+Der praktische Test mit dem tatsächlich konfigurierten OpenClaw-Modell ist
+zusätzlich im [P1.5.2-Bericht](P1_5_2.md) abgegrenzt, nicht durch einen
+programmierten MCP-Client ersetzt.
+
+Fünf **unveränderte strict xfails** verbleiben ausschließlich im alten
+Kompatibilitätspfad: REG-03, REG-05, REG-06 Kalorien/Protein und REG-08.
+REG-01/REG-09 sind regulär behoben. Neue Review-Fälle sind reguläre Tests,
+keine zusätzlichen xfails. Die normalisierte Food-/Portions-/Tagebuchlogik
+verwendet nicht den defekten alten Quick-Lookup-/Wochenstatistikpfad.
+
 ## Offline-Unit-Tests
 Python 3.14; Abhängigkeiten ausschließlich Entwicklung:
 
@@ -36,12 +52,19 @@ alleiniger diary:read-Freigabe auf Alice. Fixtures implementieren keine Rechte;
 negative Autorisierungstests folgen mit tatsächlichem Autorisierungskern in P1.2.
 
 ## Isolierte Kompatibilitätsbasis
-Home Assistant 2026.12.1 / Python 3.14. Keine vorhandene DEV-Instanz als Testziel verwenden. Ausschließlich synthetische Daten in separater temporärer Umgebung. Lokale Infrastrukturdetails gehören nicht in öffentliche Projektdokumentation.
+Home Assistant 2026.12.1 / Python 3.14. Automatisierte CI-/Fixture-Skripte
+ausschließlich in frischen temporären Umgebungen verwenden, niemals gegen eine
+bestehende Instanz. Für P1.5.2 ist zusätzlich eine ausdrücklich freigegebene,
+vorher gesicherte DEV-Installation mit eigenen synthetischen Konten zulässig;
+die destruktiven Fixture-Skripte bleiben dort verboten. Lokale Infrastruktur-
+details und Sicherungen gehören nicht in öffentliche Projektdokumentation.
 
-## Noch offen
-HA-native Tests gegen 2026.12.1, tatsächliche MCP-Actor-/Rückgabedatenweitergabe,
-Human-Confirmation-Identitäten, Aufbewahrungsfristen und numerische Grenzwerte.
-CI ist vorbereitet; erst der GitHub-Lauf kann dessen Remote-Ergebnis belegen.
+## Weitere Grenzen
+HA-native Tests, MCP-Actor-/Rückgabedatenweitergabe und menschliche Bestätigung
+sind inzwischen nachgewiesen; siehe die jeweiligen Paketberichte und finale CI.
+Vollständiger API-/Statistikausbau und verbindliche langfristige Aufbewahrungs-
+regeln bleiben späteren Paketen vorbehalten. Kein produktives Deployment oder
+Providerimport durch die Testskripte.
 
 ## P1.3
 Transaktionsregression vor/nach Fix, Fehler-/Cancellation-/Reopen-Verhalten und Schema: [P1.3](P1_3.md). REG01 und REG09 sind nun normale Tests.

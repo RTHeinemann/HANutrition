@@ -6,7 +6,11 @@ offizielles MCP SDK und websockets; keine HA-/SQLite-Abhängigkeit.
 Nicht in HA-Python installieren. `scripts/p15_mcp_adapter.py` bleibt historischer
 isolierter Testprototyp, nicht der neue wartbare Einstieg.
 
-## Anschluss OpenClaw/Jarvis (nur Anleitung, keine Konfigänderung)
+## Anschluss OpenClaw/Jarvis
+
+Die praktische, isolierte DEV-Anbindung mit tatsächlichem Agentenmodell wird
+in [P1.5.2](P1_5_2.md) dokumentiert. Die folgenden Beispiele aktivieren keine
+produktive Verbindung und verändern keine vorhandene Konfiguration.
 Einen separaten stdio-MCP-Prozess mit obigem Executable registrieren (über den
 MCP-Anschluss der jeweiligen Installation). Umgebung sicher bereitstellen:
 - HN_HA_URL: erreichbare HA-Basis-URL; HTTPS außerhalb isolierter Tests.
@@ -19,6 +23,43 @@ und explizite Grants bereits zulässig provisioniert haben. Adapter hat keine
 Grant-, Share-, Archive-, Delete- oder Bestätigungstools und verändert keine
 OpenClaw-/HA-Konfiguration. Anleitung [Agentenablauf](AGENT_INSTRUCTIONS.md) dem
 Jarvis-Agenten separat bereitstellen. Keine aktive PROD-Anbindung hier erfolgt.
+
+## Isolierte praktische OpenClaw-Prüfung
+
+Eine kleine Testkonfiguration darf die 13 Fachwerkzeuge direkt anzeigen:
+`tools.toolSearch=false`, `tools.allow=["hanutrition-dev__nutrition_*","read"]`,
+`tools.fs.workspaceOnly=true`. Dies gilt **nur für die eigene isolierte
+Konfiguration**, nicht als globale Änderung einer vorhandenen großen Installation.
+Provider/Modell und Reasoning-Modus ausdrücklich aus der tatsächlichen Jarvis-
+Konfiguration übernehmen bzw. den verwendeten Testmodus dokumentieren.
+
+Die versionierte AGENT_INSTRUCTIONS.md vollständig in den Agentenkontext
+integrieren, etwa in die Test-AGENTS.md. Eine bloße Dateiablage ist kein Beleg:
+`agents.defaults.contextInjection="always"` setzen und bei normalen lokalen
+Agentenläufen `systemPromptReport.injectedWorkspaceFiles` auf Länge/Trunkierung
+prüfen. Credential-Datei und Betreiber-Konfiguration außerhalb des lesbaren
+Agenten-Workspaces halten. Vorhandene Produktiv-Workspaces nicht überschreiben.
+
+Ein eigener State-/Config-Pfad trennt einen lokalen Testlauf von der laufenden
+Installation. Beispiel mit anonymisierten Pfaden und vollständig vorbereiteter
+Testkonfiguration (Modelle und `mcp.servers` müssen darin bereits definiert sein):
+
+```bash
+OPENCLAW_STATE_DIR=/PRIVATE/HN-TEST-STATE \
+OPENCLAW_CONFIG_PATH=/PRIVATE/hanutrition-test.json \
+openclaw agent --local --agent jarvis --session-id TEST-SESSION-ID \
+  --thinking high --message-file /PRIVATE/testauftrag.md --json
+```
+
+Kein Gateway-Stopp oder produktiver Config-Wechsel nötig. Das Beispiel ist
+keine Schreibfreigabe. Anfangs ausschließlich Read-only-Grants/Schalter prüfen,
+danach gezielt Food-/Diary-Schreiben freigeben. Keine Cloud-Vision-Ausweichroute.
+
+Die praktische Prüfung zeigte auch Fehlversuche: falsche Werkzeugzählung,
+eine ungeklärte Kandidatenauswahl und eine falsche Nährwert-Bezugsbasis.
+Eine Tool-Liste oder ein einzelner erfolgreicher Modelllauf ist daher **keine
+Sicherheitsgarantie**. Negative Fälle und gespeicherte Mengen/Nährwerte mit dem
+wirklichen finalen Kontext unabhängig zurücklesen; siehe [P1.5.2](P1_5_2.md).
 
 ## Gemeinsamer Vertrag
 Jedes Tool benötigt subject (Allowlist UND serverseitige Autorisierung).
@@ -135,7 +176,7 @@ Ensure-/Add-Portion-Receipt-Replay prüft zusätzlich aktuelle Food-Sichtbarkeit
 Nach Share-Widerruf kann deshalb selbst ein identischer früher erfolgreicher
 Auftrag not_found liefern; dies ist kein leerer Katalog und kein Anlageauftrag.
 
-## Konkretes OpenClaw-Beispiel (NICHT angewendet)
+## Konkretes OpenClaw-Beispiel (Platzhalter für getrennte DEV-Verbindung)
 Nach offizieller Dokumentation:
 https://docs.openclaw.ai/tools/mcp und
 https://docs.openclaw.ai/cli/mcp/transports
@@ -170,8 +211,9 @@ Token aus sicherer Gateway-Prozessumgebung/Secret-Verwaltung beziehen, keinen
 Literalwert in Config/Git. Erst nach Freigabe und expliziter HA-Provisionierung
 aktivieren und separat mit `openclaw mcp doctor hanutrition-agent --probe` prüfen.
 Probe beweist Werkzeugverbindung, keine fachlichen Schreibrechte. Danach gezielt
-Food-/Diary-Schalter und jeweilige Grants freigeben. Kein Probe/Setup wurde hier
-an einer bestehenden OpenClaw-/PROD-Installation ausgeführt.
+Food-/Diary-Schalter und jeweilige Grants freigeben. Eine isolierte Testanbindung
+ist keine aktive produktive Jarvis-Anbindung. Die bestehende produktive
+Agenten-/MCP-Konfiguration wird dabei nicht verändert.
 
 ## P1.5.1a: Gesamtauftrag, Produktidentität, Herkunft
 Capture bindet jetzt VOR erneuter Katalogsuche einen serverseitigen persistenten

@@ -1,7 +1,16 @@
 # P1 Roadmap – freigegeben am 21.12.2026
 
-Jedes Paket benötigt eigene Abnahme. P1.2 startet NICHT vor P1.1-Abnahme.
-Keine produktive Installation, HAGym-Änderung oder main-Push umfasst.
+## Aktueller Freigabestand
+
+P1.1 bis P1.5 sowie P1.5.1 einschließlich P1.5.1a/b sind unabhängig technisch
+abgenommen. P1.5.2 umfasst nun ausdrücklich die gesicherte DEV-Installation,
+isolierte OpenClaw-/Jarvis-Anbindung, praktische Zwischenabnahme und anschließend
+Main-Veröffentlichung nach erfolgreichen Prüfungen. Kein automatisches PROD-
+Deployment; dieses nimmt der Betreiber getrennt vor. HAGym bleibt unverändert.
+**P1.6 ist noch nicht freigegeben.** F26 bleibt dokumentierter UI-Backlog.
+
+Die folgende ursprüngliche Paketaufteilung bleibt Architektur-/Planungshistorie;
+damalige Abnahmesperren abgeschlossener Pakete sind keine aktuellen Blocker.
 
 1. **P1.1 Architektur/Testfundament:** ADRs, Verträge, pytest, CI, reproduzierbare
    Legacy-Regressionen, synthetische Identitäten, MIT. Abnahme: offline ausführbar,
@@ -47,8 +56,10 @@ Keine produktive Installation, HAGym-Änderung oder main-Push umfasst.
 - Kein Provider, API-Key, LLM oder HAGym für diese Abläufe nötig.
 
 ## Risiken / spätere Entscheidungspunkte
-Keine echte Autorisierung im Legacy-Code; bis P1.2 nicht als sichere Multi-user-
-Integration betreiben. MIT-Code-Lizenz löst ungeklärte Seed-Herkunft nicht.
+Der frühe Legacy-Prototyp war nicht sicher mehrbenutzerfähig; der aktuelle
+normalisierte Pfad verwendet zentrale Autorisierung und explizite Identitäten.
+Die verbleibenden Legacy-Grenzen sind kein Ersatz für diesen Pfad.
+MIT-Code-Lizenz löst ungeklärte Seed-Herkunft nicht.
 Haushaltskatalog darf keine privaten Nutzungsdaten offenlegen. MCP kann unter
 technischer Sammelidentität arbeiten: keine erfundene Chatnutzer-Delegation.
 HA-Owner/Hostadministrator liegen außerhalb der fachlichen Datenschutzgrenze.

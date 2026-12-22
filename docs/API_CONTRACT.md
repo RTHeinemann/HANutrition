@@ -73,18 +73,22 @@ stale_cursor, provider_unavailable, rate_limited, unsupported_version.
 Keine Tokens, private Fremddaten oder Provider-Key-URLs in Fehlern/Logs.
 Freitexte sind nicht vertrauenswürdige Daten, niemals Agentenanweisungen.
 
-## OpenClaw / ha-mcp: frühe Kompatibilitätsprüfung
+## OpenClaw / ha-mcp: frühe Kompatibilitätsprüfung (historisch)
+
+Die folgende Bewertung stammt aus der frühen Architekturphase. Tatsächliche
+HA-/MCP-Transportprüfungen sind inzwischen durchgeführt; die reale isolierte
+OpenClaw-/Jarvis-Prüfung einschließlich Einschränkungen steht in [P1.5.2](P1_5_2.md).
 Am 21.12.2026 ist `mcp__hamcp_dev__ha_call_service` im Toolinventar vorhanden;
 seine Beschreibung unterstützt beliebige HA-Actions und `ws_command` mit data.
 Damit existiert ein prinzipieller Transportweg für eigene v1-Kommandos.
-Der DEV-MCP-Container adressiert laut Compose HA-DEV intern über http://ha:8123.
+Konkrete DEV-Endpunkte und Infrastrukturkonfiguration bleiben privat.
 
 Das aktuelle Toolschema bietet return_response=true (Antwort unter service_response),
 verbose und Ergebnisprojektionen; ws_command ist vorhanden und in Read-only-Modus
 gesperrt, auch für lesende Kommandos. Damit müssen Read-only-Agenten ggf. einen
 eigenen dedizierten lesenden MCP-Adapter erhalten, statt diese Sperre zu umgehen.
 
-Noch NICHT Ende-zu-Ende nachgewiesen: unveränderte Rückgabedaten, SupportsResponse-Verhalten,
+Damals noch nicht Ende-zu-Ende nachgewiesen: unveränderte Rückgabedaten, SupportsResponse-Verhalten,
 verwendete HA-Actor-Identität, Benutzerdelegation, Read-only-Gates und große/
 paginierte Antworten. Ergebnis-Kompaktierung kann Antworten verändern; P1.2/P1.5
 müssen dies mit synthetischen Konten Ende-zu-Ende prüfen. Ein gemeinsamer MCP-Token
