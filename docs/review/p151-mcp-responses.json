@@ -1,0 +1,477 @@
+{
+  "capture_whole": {
+    "status": "booked",
+    "food_status": "reused",
+    "food": {
+      "food_id": "dfd469bf-4198-432f-84e5-80239853c1fb",
+      "revision": 1,
+      "name": "Pizza Peragia 24 cm",
+      "brand": "Synthetische Pizzeria",
+      "barcode": null,
+      "provider": null,
+      "external_id": null,
+      "source_revision": null,
+      "source_url": null,
+      "license": null,
+      "provenance": "{\"captured_at\": \"2026-12-22\", \"kind\": \"estimate\", \"source\": \"Synthetisches Menübild: Peragia Schinken Brokkoli Hollandaise 24cm\"}",
+      "retrieved_at": null,
+      "created_at": "2026-12-22 13:14:43",
+      "basis_status": "known",
+      "normalization_version": "1",
+      "revision_id": "2e0c9df9-3f42-4b06-b927-9d0b04a8cbc6",
+      "version": 1,
+      "archived": false,
+      "basis": {
+        "quantity": 100.0,
+        "unit": "g"
+      },
+      "visibility": "private",
+      "owner": {
+        "subject_id": "f82ddf30-2ece-4e37-8479-a6e98dcad090",
+        "is_self": true
+      },
+      "nutrients": {
+        "carbohydrate_available": {
+          "value": 25.0,
+          "unit": "g",
+          "status": "estimated",
+          "definition": "carbohydrate_available",
+          "method": "Synthetische Beispielschätzung aus Menü-Zutaten; angenommene Masse400g, nicht gewogen, breite Unsicherheit; keine Herstelleranalyse",
+          "legacy_exact": null
+        },
+        "carbohydrate_total": {
+          "value": null,
+          "unit": "g",
+          "status": "missing",
+          "definition": "carbohydrate_total",
+          "method": null,
+          "legacy_exact": null
+        },
+        "energy_kcal": {
+          "value": 250.0,
+          "unit": "kcal",
+          "status": "estimated",
+          "definition": "energy_kcal",
+          "method": "Synthetische Beispielschätzung aus Menü-Zutaten; angenommene Masse400g, nicht gewogen, breite Unsicherheit; keine Herstelleranalyse",
+          "legacy_exact": null
+        },
+        "fat": {
+          "value": 12.0,
+          "unit": "g",
+          "status": "estimated",
+          "definition": "fat",
+          "method": "Synthetische Beispielschätzung aus Menü-Zutaten; angenommene Masse400g, nicht gewogen, breite Unsicherheit; keine Herstelleranalyse",
+          "legacy_exact": null
+        },
+        "protein": {
+          "value": 10.0,
+          "unit": "g",
+          "status": "estimated",
+          "definition": "protein",
+          "method": "Synthetische Beispielschätzung aus Menü-Zutaten; angenommene Masse400g, nicht gewogen, breite Unsicherheit; keine Herstelleranalyse",
+          "legacy_exact": null
+        }
+      },
+      "normalized_basis": {
+        "quantity": 100,
+        "unit": "g"
+      },
+      "normalized_nutrients": {
+        "carbohydrate_available": {
+          "value": 25.0,
+          "unit": "g",
+          "status": "estimated",
+          "definition": "carbohydrate_available",
+          "method": "Synthetische Beispielschätzung aus Menü-Zutaten; angenommene Masse400g, nicht gewogen, breite Unsicherheit; keine Herstelleranalyse",
+          "legacy_exact": null
+        },
+        "carbohydrate_total": {
+          "value": null,
+          "unit": "g",
+          "status": "missing",
+          "definition": "carbohydrate_total",
+          "method": null,
+          "legacy_exact": null
+        },
+        "energy_kcal": {
+          "value": 250.0,
+          "unit": "kcal",
+          "status": "estimated",
+          "definition": "energy_kcal",
+          "method": "Synthetische Beispielschätzung aus Menü-Zutaten; angenommene Masse400g, nicht gewogen, breite Unsicherheit; keine Herstelleranalyse",
+          "legacy_exact": null
+        },
+        "fat": {
+          "value": 12.0,
+          "unit": "g",
+          "status": "estimated",
+          "definition": "fat",
+          "method": "Synthetische Beispielschätzung aus Menü-Zutaten; angenommene Masse400g, nicht gewogen, breite Unsicherheit; keine Herstelleranalyse",
+          "legacy_exact": null
+        },
+        "protein": {
+          "value": 10.0,
+          "unit": "g",
+          "status": "estimated",
+          "definition": "protein",
+          "method": "Synthetische Beispielschätzung aus Menü-Zutaten; angenommene Masse400g, nicht gewogen, breite Unsicherheit; keine Herstelleranalyse",
+          "legacy_exact": null
+        }
+      },
+      "portions": [
+        {
+          "id": "8f36ae55-3bc6-401a-99e6-ca8affde7014",
+          "label": "Ganze Pizza 24 cm",
+          "quantity": 400.0,
+          "unit": "g",
+          "conversion_source": "Explizit geschätzte Masse400g; Durchmesser24cm ist kein Gewicht"
+        }
+      ],
+      "category": null,
+      "origin": {
+        "origin_food_id": null,
+        "origin_revision_id": null
+      },
+      "personal": {
+        "favorite": false,
+        "aliases": [],
+        "portions": []
+      }
+    },
+    "entry": {
+      "entry_id": "0f5e50f7-1d26-41ab-9128-fd36fae23b91",
+      "revision": 1,
+      "revision_id": "a7812866-9084-4318-bcf2-6001c502df94"
+    },
+    "summary": {
+      "api_version": "1",
+      "request_id": "54ab9a26-28a8-4964-a1bf-818ccbe20849",
+      "calculation_version": "1",
+      "data_revision": "d5242c930dd904de107d3e1916d22e29cccb07b27426d1a9121dfa54be6a4908",
+      "data": {
+        "local_date": "2026-12-22",
+        "entry_count": 2,
+        "intake_status": "partial",
+        "metrics": {
+          "energy_kcal": {
+            "known_sum": 1500.0,
+            "complete": true,
+            "missing_count": 0,
+            "estimated_count": 2,
+            "unit": "kcal"
+          },
+          "protein": {
+            "known_sum": 60.0,
+            "complete": true,
+            "missing_count": 0,
+            "estimated_count": 2,
+            "unit": "g"
+          },
+          "fat": {
+            "known_sum": 72.0,
+            "complete": true,
+            "missing_count": 0,
+            "estimated_count": 2,
+            "unit": "g"
+          },
+          "carbohydrate_available": {
+            "known_sum": 150.0,
+            "complete": true,
+            "missing_count": 0,
+            "estimated_count": 2,
+            "unit": "g"
+          }
+        },
+        "timezone": "Europe/Berlin"
+      }
+    }
+  },
+  "capture_half": {
+    "status": "booked",
+    "food_status": "reused",
+    "food": {
+      "food_id": "dfd469bf-4198-432f-84e5-80239853c1fb",
+      "revision": 1,
+      "name": "Pizza Peragia 24 cm",
+      "brand": "Synthetische Pizzeria",
+      "barcode": null,
+      "provider": null,
+      "external_id": null,
+      "source_revision": null,
+      "source_url": null,
+      "license": null,
+      "provenance": "{\"captured_at\": \"2026-12-22\", \"kind\": \"estimate\", \"source\": \"Synthetisches Menübild: Peragia Schinken Brokkoli Hollandaise 24cm\"}",
+      "retrieved_at": null,
+      "created_at": "2026-12-22 13:14:43",
+      "basis_status": "known",
+      "normalization_version": "1",
+      "revision_id": "2e0c9df9-3f42-4b06-b927-9d0b04a8cbc6",
+      "version": 1,
+      "archived": false,
+      "basis": {
+        "quantity": 100.0,
+        "unit": "g"
+      },
+      "visibility": "private",
+      "owner": {
+        "subject_id": "f82ddf30-2ece-4e37-8479-a6e98dcad090",
+        "is_self": true
+      },
+      "nutrients": {
+        "carbohydrate_available": {
+          "value": 25.0,
+          "unit": "g",
+          "status": "estimated",
+          "definition": "carbohydrate_available",
+          "method": "Synthetische Beispielschätzung aus Menü-Zutaten; angenommene Masse400g, nicht gewogen, breite Unsicherheit; keine Herstelleranalyse",
+          "legacy_exact": null
+        },
+        "carbohydrate_total": {
+          "value": null,
+          "unit": "g",
+          "status": "missing",
+          "definition": "carbohydrate_total",
+          "method": null,
+          "legacy_exact": null
+        },
+        "energy_kcal": {
+          "value": 250.0,
+          "unit": "kcal",
+          "status": "estimated",
+          "definition": "energy_kcal",
+          "method": "Synthetische Beispielschätzung aus Menü-Zutaten; angenommene Masse400g, nicht gewogen, breite Unsicherheit; keine Herstelleranalyse",
+          "legacy_exact": null
+        },
+        "fat": {
+          "value": 12.0,
+          "unit": "g",
+          "status": "estimated",
+          "definition": "fat",
+          "method": "Synthetische Beispielschätzung aus Menü-Zutaten; angenommene Masse400g, nicht gewogen, breite Unsicherheit; keine Herstelleranalyse",
+          "legacy_exact": null
+        },
+        "protein": {
+          "value": 10.0,
+          "unit": "g",
+          "status": "estimated",
+          "definition": "protein",
+          "method": "Synthetische Beispielschätzung aus Menü-Zutaten; angenommene Masse400g, nicht gewogen, breite Unsicherheit; keine Herstelleranalyse",
+          "legacy_exact": null
+        }
+      },
+      "normalized_basis": {
+        "quantity": 100,
+        "unit": "g"
+      },
+      "normalized_nutrients": {
+        "carbohydrate_available": {
+          "value": 25.0,
+          "unit": "g",
+          "status": "estimated",
+          "definition": "carbohydrate_available",
+          "method": "Synthetische Beispielschätzung aus Menü-Zutaten; angenommene Masse400g, nicht gewogen, breite Unsicherheit; keine Herstelleranalyse",
+          "legacy_exact": null
+        },
+        "carbohydrate_total": {
+          "value": null,
+          "unit": "g",
+          "status": "missing",
+          "definition": "carbohydrate_total",
+          "method": null,
+          "legacy_exact": null
+        },
+        "energy_kcal": {
+          "value": 250.0,
+          "unit": "kcal",
+          "status": "estimated",
+          "definition": "energy_kcal",
+          "method": "Synthetische Beispielschätzung aus Menü-Zutaten; angenommene Masse400g, nicht gewogen, breite Unsicherheit; keine Herstelleranalyse",
+          "legacy_exact": null
+        },
+        "fat": {
+          "value": 12.0,
+          "unit": "g",
+          "status": "estimated",
+          "definition": "fat",
+          "method": "Synthetische Beispielschätzung aus Menü-Zutaten; angenommene Masse400g, nicht gewogen, breite Unsicherheit; keine Herstelleranalyse",
+          "legacy_exact": null
+        },
+        "protein": {
+          "value": 10.0,
+          "unit": "g",
+          "status": "estimated",
+          "definition": "protein",
+          "method": "Synthetische Beispielschätzung aus Menü-Zutaten; angenommene Masse400g, nicht gewogen, breite Unsicherheit; keine Herstelleranalyse",
+          "legacy_exact": null
+        }
+      },
+      "portions": [
+        {
+          "id": "8f36ae55-3bc6-401a-99e6-ca8affde7014",
+          "label": "Ganze Pizza 24 cm",
+          "quantity": 400.0,
+          "unit": "g",
+          "conversion_source": "Explizit geschätzte Masse400g; Durchmesser24cm ist kein Gewicht"
+        }
+      ],
+      "category": null,
+      "origin": {
+        "origin_food_id": null,
+        "origin_revision_id": null
+      },
+      "personal": {
+        "favorite": false,
+        "aliases": [],
+        "portions": []
+      }
+    },
+    "entry": {
+      "entry_id": "dc3c0513-5fbc-4404-be17-58202cca1f28",
+      "revision": 1,
+      "revision_id": "5e7eba01-be4e-46f8-916f-876db6f159e0"
+    },
+    "summary": {
+      "api_version": "1",
+      "request_id": "517012f1-380a-4355-8286-141f1226777d",
+      "calculation_version": "1",
+      "data_revision": "d5242c930dd904de107d3e1916d22e29cccb07b27426d1a9121dfa54be6a4908",
+      "data": {
+        "local_date": "2026-12-22",
+        "entry_count": 2,
+        "intake_status": "partial",
+        "metrics": {
+          "energy_kcal": {
+            "known_sum": 1500.0,
+            "complete": true,
+            "missing_count": 0,
+            "estimated_count": 2,
+            "unit": "kcal"
+          },
+          "protein": {
+            "known_sum": 60.0,
+            "complete": true,
+            "missing_count": 0,
+            "estimated_count": 2,
+            "unit": "g"
+          },
+          "fat": {
+            "known_sum": 72.0,
+            "complete": true,
+            "missing_count": 0,
+            "estimated_count": 2,
+            "unit": "g"
+          },
+          "carbohydrate_available": {
+            "known_sum": 150.0,
+            "complete": true,
+            "missing_count": 0,
+            "estimated_count": 2,
+            "unit": "g"
+          }
+        },
+        "timezone": "Europe/Berlin"
+      }
+    }
+  },
+  "get_half_entry": {
+    "api_version": "1",
+    "request_id": "98399a8c-7e9b-4494-a530-59f43e188781",
+    "calculation_version": "1",
+    "data_revision": "d73e5c5befd92489b1126d157b67a1390b42272453cb8dae3ad70a47912a471f",
+    "data": {
+      "entry_id": "dc3c0513-5fbc-4404-be17-58202cca1f28",
+      "version": 1,
+      "revision": 1,
+      "revision_id": "5e7eba01-be4e-46f8-916f-876db6f159e0",
+      "deleted": false,
+      "revision_deleted": false,
+      "name": "Pizza Peragia 24 cm",
+      "food_revision": "2e0c9df9-3f42-4b06-b927-9d0b04a8cbc6",
+      "quantity": 200.0,
+      "basis": 100.0,
+      "unit": "g",
+      "local_date": "2026-12-22",
+      "timezone": "Europe/Berlin",
+      "occurred_at": null,
+      "time_precision": "date_only",
+      "created_at": "2026-12-22 13:14:44",
+      "note": null,
+      "nutrients": {
+        "carbohydrate_available": {
+          "value": 50.0,
+          "basis_value": 25.0,
+          "unit": "g",
+          "status": "estimated",
+          "definition": "carbohydrate_available",
+          "method": "Synthetische Beispielschätzung aus Menü-Zutaten; angenommene Masse400g, nicht gewogen, breite Unsicherheit; keine Herstelleranalyse",
+          "legacy_exact": null
+        },
+        "carbohydrate_total": {
+          "value": null,
+          "basis_value": null,
+          "unit": "g",
+          "status": "missing",
+          "definition": "carbohydrate_total",
+          "method": null,
+          "legacy_exact": null
+        },
+        "energy_kcal": {
+          "value": 500.0,
+          "basis_value": 250.0,
+          "unit": "kcal",
+          "status": "estimated",
+          "definition": "energy_kcal",
+          "method": "Synthetische Beispielschätzung aus Menü-Zutaten; angenommene Masse400g, nicht gewogen, breite Unsicherheit; keine Herstelleranalyse",
+          "legacy_exact": null
+        },
+        "fat": {
+          "value": 24.0,
+          "basis_value": 12.0,
+          "unit": "g",
+          "status": "estimated",
+          "definition": "fat",
+          "method": "Synthetische Beispielschätzung aus Menü-Zutaten; angenommene Masse400g, nicht gewogen, breite Unsicherheit; keine Herstelleranalyse",
+          "legacy_exact": null
+        },
+        "protein": {
+          "value": 20.0,
+          "basis_value": 10.0,
+          "unit": "g",
+          "status": "estimated",
+          "definition": "protein",
+          "method": "Synthetische Beispielschätzung aus Menü-Zutaten; angenommene Masse400g, nicht gewogen, breite Unsicherheit; keine Herstelleranalyse",
+          "legacy_exact": null
+        }
+      },
+      "change_reason": "create_entry",
+      "format_version": 1,
+      "meal_type": "lunch",
+      "multiplier": 0.5,
+      "portion_id": "8f36ae55-3bc6-401a-99e6-ca8affde7014",
+      "previous_meal_id": null
+    }
+  },
+  "search": {
+    "data": {
+      "candidates": [
+        {
+          "food_id": "dfd469bf-4198-432f-84e5-80239853c1fb",
+          "revision_id": "2e0c9df9-3f42-4b06-b927-9d0b04a8cbc6",
+          "revision": 1,
+          "name": "Pizza Peragia 24 cm",
+          "brand": "Synthetische Pizzeria",
+          "barcode": null,
+          "visibility": "private",
+          "personal": {
+            "favorite": false
+          },
+          "owner": {
+            "subject_id": "f82ddf30-2ece-4e37-8479-a6e98dcad090",
+            "is_self": true
+          }
+        }
+      ],
+      "complete": true
+    }
+  }
+}

@@ -31,6 +31,8 @@ async def main():
             assert half['status']=='booked' and half['food']['food_id']==whole['food']['food_id'],half
             entry=await tool('nutrition_get_entry',entry_id=half['entry']['entry_id']);assert entry['data']['quantity']==200 and entry['data']['nutrients']['energy_kcal']['value']==500
             search=await tool('nutrition_search_foods',queries=['PERAGIA','Pizza Peragia 24 cm']);assert search['data']['complete'] and len(search['data']['candidates'])==1
+            if os.environ.get('HN_EXPECT_RESTART')!='true':
+                (fixture/'p151-responses.json').write_text(json.dumps(dict(capture_whole=whole,capture_half=half,get_half_entry=entry,search=search),ensure_ascii=False,indent=2))
             refs=dict(food_id=whole['food']['food_id'],whole=whole['entry'],half=half['entry'],half_kcal=500)
             proof=fixture/'p151-proof.json'
             if os.environ.get('HN_EXPECT_RESTART')=='true':assert json.loads(proof.read_text())==refs;print('REAL_MCP_P151_RESTART_PERSISTENCE_PASS')

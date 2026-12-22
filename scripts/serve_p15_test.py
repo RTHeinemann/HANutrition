@@ -61,6 +61,14 @@ async def main():
         elif op in {'requester_disable','requester_readonly','requester_restore'}:
             user=await hass.auth.async_get_user(state['agent']['actor'])
             await hass.auth.async_update_user(user,is_active=op!='requester_disable',group_ids=['system-read-only'] if op=='requester_readonly' else ['system-users'])
+            if op=='requester_restore':
+                # HA deactivation invalidates old tokens. Refresh fixture credentials
+                # explicitly; production adapter must never reactivate users.
+                refresh=next((t for t in user.refresh_tokens.values() if t.client_name=='Synthetic review'),None)
+                if refresh is None:
+                    refresh=await hass.auth.async_create_refresh_token(user,client_id='http://127.0.0.1:18125/',token_type='long_lived_access_token',client_name='Synthetic review')
+                state['agent'].update(access_token=hass.auth.async_create_access_token(refresh),refresh_token=refresh.token)
+                Path('/config/test-auth.json').write_text(json.dumps(state))
             result='updated'
         elif op.startswith('deleted_request:'):
             user=await hass.auth.async_create_user('Synthetic removed requester',group_ids=['system-users'])
