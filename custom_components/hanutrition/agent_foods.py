@@ -64,7 +64,8 @@ def ensure(db,subject,payload,before_create=None):
     payload,requested=prepare(payload)
     rejected=payload.pop('rejected_candidates',{});queries=payload.pop('search_queries',[]);selection=payload.pop('selection',None);payload.pop('variant',None)
     require(len(queries)<=20)
-    for query in queries:bounded(query,240)
+    for query in queries:
+        if query:bounded(query,240)
     meta=payload.get('metadata') or {};name=key(payload['name']);brand=key(meta.get('brand'));barcode=meta.get('barcode')
     rows={};matches={}
     for query in ['',payload['name'],*queries]:
@@ -79,9 +80,10 @@ def ensure(db,subject,payload,before_create=None):
     candidates=[];exact=[];barcode_exact=[]
     for row in rows.values():
         same_name=key(row['name'])==name;same_brand=not brand or key(row.get('brand'))==brand
+        possible_brand=same_brand or not key(row.get('brand'))
         same_code=bool(barcode and row.get('barcode')==barcode)
         similar=bool(set(name.split()) & {t for t in key(row['name']).split() if len(t)>2})
-        if not (same_code or same_brand and (same_name or similar or row['food_id'] in matches)):continue
+        if not (same_code or possible_brand and (same_name or similar or row['food_id'] in matches)):continue
         food=db.catalog_get(subject,row['food_id'],row['revision_id']);differences=[]
         if barcode and food.get('barcode') and barcode!=food['barcode']:differences.append('barcode_conflict')
         _,existing=provenance(food['provenance']) if food['provenance']=='manual' or food['provenance'].startswith('{') else (None,{})
@@ -124,7 +126,7 @@ def validate_plan(args,lookup=False):
     prepared,_=prepare(args['spec'],args['evidence']);validate_request('ensure',prepared)
 
 def build_plan(db,subject,args,before_create):
-    prepared,_=prepare(args['spec'],args['evidence']);prepared['search_queries']=args['queries']
+    prepared,_=prepare(args['spec'],args['evidence']);prepared['search_queries']=list(dict.fromkeys([*prepared.get('search_queries',[]),*args['queries']]))
     result=ensure(db,subject,prepared,before_create)
     if result['status']=='needs_selection':return result
     food=result['food'];meal=dict(args['meal']);label=meal.pop('portion_label',None)

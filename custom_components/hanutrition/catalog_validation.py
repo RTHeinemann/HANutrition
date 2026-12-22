@@ -104,7 +104,7 @@ def validate_request(operation,payload):
         elif key=='variant':
             from .agent_foods import variant_valid
             variant_valid(value)
-        elif key=='search_queries':aliases_valid(value)
+        elif key=='search_queries':require(isinstance(value,(list,tuple)) and all(isinstance(item,str) for item in value))
         elif key=='selection':
             require(isinstance(value,dict) and set(value)=={'food_id','revision_id'})
             for item in value.values():text(item)

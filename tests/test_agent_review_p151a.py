@@ -63,10 +63,11 @@ def test_f29_empty_key_no_operations():
         assert result['error']['code']=='validation_error'
     asyncio.run(check())
 
-def test_f30_alternative_candidate_not_ignored(modules,tmp_path):
+@pytest.mark.parametrize('brand',[None,'Unknown maker'])
+def test_f30_alternative_candidate_not_ignored(modules,tmp_path,brand):
     async def check(rt,a,call,p,w):
         await call('foods/ensure',name='Kichererbsenmus',nutrients={},idempotency_key='existing')
-        result=await w.capture(a,dict(name='Hummus',nutrients={}),dict(kind='label',source='Label',captured_at='2026-12-22'),dict(quantity=100,unit='g',meal_type='lunch',local_date='2026-12-22'),'hummus',['Kichererbsenmus'])
+        result=await w.capture(a,dict(name='Hummus',nutrients={},metadata={'brand':brand}),dict(kind='label',source='Label',captured_at='2026-12-22'),dict(quantity=100,unit='g',meal_type='lunch',local_date='2026-12-22'),'hummus',['','Kichererbsenmus'])
         assert result['status']=='needs_selection',result
     run_case(modules,tmp_path,check)
 
