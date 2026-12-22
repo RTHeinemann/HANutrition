@@ -142,3 +142,17 @@ def test_ensure_all_pages_and_two_connections(modules,tmp_path):
             assert len({x['data']['food']['food_id'] for x in results})==1
         finally:await second.close()
     asyncio.run(fixture(modules,tmp_path,check))
+
+def test_ensure_reviewed_nonmatch_is_revision_bound(modules,tmp_path):
+    async def check(rt,a,call,p):
+        data=dict(name='Review other size',nutrients={})
+        blocked=(await call('foods/ensure',**data,idempotency_key='variants'))['data']
+        assert blocked['status']=='needs_selection'
+        rejected={x['food_id']:x['revision_id'] for x in blocked['candidates']}
+        await rt.worker(lambda:rt.db.catalog_update(a,p['food_id'],1,name='Review changed'))
+        stale=(await call('foods/ensure',**data,rejected_candidates=rejected,idempotency_key='stale-review'))['data']
+        assert stale['status']=='needs_selection'
+        current={x['food_id']:x['revision_id'] for x in stale['candidates']}
+        created=(await call('foods/ensure',**data,rejected_candidates=current,idempotency_key='reviewed'))['data']
+        assert created['status']=='created'
+    asyncio.run(fixture(modules,tmp_path,check))
