@@ -54,6 +54,11 @@ async def main():
         path=Path('/fixture/mcp-proof.json')
         if os.environ.get('HN_EXPECT_RESTART')=='true':
             assert json.loads(path.read_text())==receipt
+            proposals=json.loads(Path('/fixture/p15f-proposals.json').read_text())
+            for choice,deleted in [('confirm',True),('reject',False)]:
+                saved=await request('diary/get_entry',{'entry_id':proposals[choice]['entry']['entry_id']})
+                assert saved['data']['deleted'] is deleted,saved
+            print('REAL_MCP_RESTART_PROPOSAL_OUTCOMES_PERSIST_PASS',flush=True)
             print('REAL_MCP_RESTART_REPLAY_PASS',flush=True)
         else:path.write_text(json.dumps(receipt))
         if os.environ.get('HN_EXPECT_RESTART')!='true':

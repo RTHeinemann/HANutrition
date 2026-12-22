@@ -1,0 +1,86 @@
+{
+  "proposals": {
+    "confirm": "9ae51356-90de-4c69-b811-ddc6b7a28a30",
+    "reject": "201902d4-920d-497b-ad7c-9ca8871042e5",
+    "expire": "b4045db0-3fef-41c8-b0dd-b0c3aa1649e1"
+  },
+  "audit": [
+    {
+      "actor_id": "e3afef7a23bb4f5084f1538b09b22ad7",
+      "operation": "diary:delete_template",
+      "object_id": "d52b8012-31dd-4b0a-8f8e-b7bc8c387f36",
+      "revision": null,
+      "result": "{\"actor\":\"e3afef7a23bb4f5084f1538b09b22ad7\",\"entry_id\":\"79cb193d-1591-4b06-96b2-3c3abc3a1f6f\",\"expected_version\":2,\"expires_at\":\"2026-12-22T06:32:33.410751+00:00\",\"operation\":\"delete_entry\",\"subject\":\"76b9ca24-36a1-478a-b671-37a758f90b79\"}"
+    },
+    {
+      "actor_id": "b3082106d5e348e7915bfd1da48ff0b3",
+      "operation": "diary:delete_template",
+      "object_id": "5129069c-0b9b-4481-ba78-f52e61f7a048",
+      "revision": null,
+      "result": "{\"actor\":\"b3082106d5e348e7915bfd1da48ff0b3\",\"entry_id\":\"47288e44-f86e-4147-b1aa-8aeda7d598ae\",\"expected_version\":1,\"expires_at\":\"2026-12-22T06:33:04.934148+00:00\",\"operation\":\"delete_entry\",\"subject\":\"76b9ca24-36a1-478a-b671-37a758f90b79\"}"
+    },
+    {
+      "actor_id": "e3afef7a23bb4f5084f1538b09b22ad7",
+      "operation": "diary:delete_template",
+      "object_id": "91089558-a4a0-4116-87e7-c3345ce60869",
+      "revision": null,
+      "result": "{\"actor\":\"e3afef7a23bb4f5084f1538b09b22ad7\",\"entry_id\":\"1251e942-7012-4c02-8e53-97a5722c6fc3\",\"expected_version\":2,\"expires_at\":\"2026-12-22T06:38:18.847571+00:00\",\"operation\":\"delete_entry\",\"subject\":\"76b9ca24-36a1-478a-b671-37a758f90b79\"}"
+    },
+    {
+      "actor_id": "e3afef7a23bb4f5084f1538b09b22ad7",
+      "operation": "diary:delete_template",
+      "object_id": "e7db862f-5759-4f7b-a132-a854a11dc5d7",
+      "revision": null,
+      "result": "{\"actor\":\"e3afef7a23bb4f5084f1538b09b22ad7\",\"entry_id\":\"c9b96eb9-2291-4bea-83c9-2fb98209938e\",\"expected_version\":2,\"expires_at\":\"2026-12-22T06:45:38.348204+00:00\",\"operation\":\"delete_entry\",\"subject\":\"76b9ca24-36a1-478a-b671-37a758f90b79\"}"
+    },
+    {
+      "actor_id": "e3afef7a23bb4f5084f1538b09b22ad7",
+      "operation": "diary:delete_template",
+      "object_id": "1a60ce25-7be6-4210-b542-13aa150bb179",
+      "revision": null,
+      "result": "{\"actor\":\"e3afef7a23bb4f5084f1538b09b22ad7\",\"entry_id\":\"cfd3c650-b9b0-417b-9157-1cb5f4b3018f\",\"expected_version\":2,\"expires_at\":\"2026-12-22T11:27:48.169645+00:00\",\"operation\":\"delete_entry\",\"subject\":\"76b9ca24-36a1-478a-b671-37a758f90b79\"}"
+    },
+    {
+      "actor_id": "e3afef7a23bb4f5084f1538b09b22ad7",
+      "operation": "diary:confirm_proposal",
+      "object_id": "1a60ce25-7be6-4210-b542-13aa150bb179",
+      "revision": 3,
+      "result": "{\"entry_id\":\"cfd3c650-b9b0-417b-9157-1cb5f4b3018f\",\"requester\":\"e3afef7a23bb4f5084f1538b09b22ad7\"}"
+    },
+    {
+      "actor_id": "b3082106d5e348e7915bfd1da48ff0b3",
+      "operation": "diary:delete_template",
+      "object_id": "9ae51356-90de-4c69-b811-ddc6b7a28a30",
+      "revision": null,
+      "result": "{\"actor\":\"b3082106d5e348e7915bfd1da48ff0b3\",\"entry_id\":\"131ec9e9-92f4-4b11-9515-d32239906e3d\",\"expected_version\":1,\"expires_at\":\"2026-12-22T11:28:44.779297+00:00\",\"operation\":\"delete_entry\",\"subject\":\"76b9ca24-36a1-478a-b671-37a758f90b79\"}"
+    },
+    {
+      "actor_id": "b3082106d5e348e7915bfd1da48ff0b3",
+      "operation": "diary:delete_template",
+      "object_id": "201902d4-920d-497b-ad7c-9ca8871042e5",
+      "revision": null,
+      "result": "{\"actor\":\"b3082106d5e348e7915bfd1da48ff0b3\",\"entry_id\":\"3bd860f2-7d4e-4d59-b7f9-ce0f7a07380a\",\"expected_version\":1,\"expires_at\":\"2026-12-22T11:28:44.871978+00:00\",\"operation\":\"delete_entry\",\"subject\":\"76b9ca24-36a1-478a-b671-37a758f90b79\"}"
+    },
+    {
+      "actor_id": "b3082106d5e348e7915bfd1da48ff0b3",
+      "operation": "diary:delete_template",
+      "object_id": "b4045db0-3fef-41c8-b0dd-b0c3aa1649e1",
+      "revision": null,
+      "result": "{\"actor\":\"b3082106d5e348e7915bfd1da48ff0b3\",\"entry_id\":\"85df2c54-30fc-40b7-bc06-722b0b2ece16\",\"expected_version\":1,\"expires_at\":\"2026-12-22T11:28:44.953166+00:00\",\"operation\":\"delete_entry\",\"subject\":\"76b9ca24-36a1-478a-b671-37a758f90b79\"}"
+    },
+    {
+      "actor_id": "e3afef7a23bb4f5084f1538b09b22ad7",
+      "operation": "diary:confirm_proposal",
+      "object_id": "9ae51356-90de-4c69-b811-ddc6b7a28a30",
+      "revision": 2,
+      "result": "{\"entry_id\":\"131ec9e9-92f4-4b11-9515-d32239906e3d\",\"requester\":\"b3082106d5e348e7915bfd1da48ff0b3\"}"
+    },
+    {
+      "actor_id": "e3afef7a23bb4f5084f1538b09b22ad7",
+      "operation": "diary:reject_proposal",
+      "object_id": "201902d4-920d-497b-ad7c-9ca8871042e5",
+      "revision": null,
+      "result": "rejected"
+    }
+  ]
+}
