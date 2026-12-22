@@ -156,3 +156,15 @@ def test_ensure_reviewed_nonmatch_is_revision_bound(modules,tmp_path):
         created=(await call('foods/ensure',**data,rejected_candidates=current,idempotency_key='reviewed'))['data']
         assert created['status']=='created'
     asyncio.run(fixture(modules,tmp_path,check))
+
+def test_ensure_receipt_rechecks_food_visibility(modules,tmp_path):
+    async def check(rt,a,call,p):
+        b=await rt.worker(rt.db.create_subject)
+        await rt.worker(rt.db.configure_identity,'owner-b','human',b,{'foods:read','foods:write','grants:manage'})
+        food,_=await rt.worker(lambda:rt.db.catalog_create(b,'Previously shared',{}))
+        await rt.worker(lambda:rt.db.catalog_share(b,food,1,a))
+        payload=dict(name='Previously shared',nutrients={},idempotency_key='shared')
+        assert (await call('foods/ensure',**payload))['data']['status']=='reused'
+        await rt.worker(lambda:rt.db.catalog_share(b,food,2,a,revoke=True))
+        assert 'error' in await call('foods/ensure',**payload)
+    asyncio.run(fixture(modules,tmp_path,check))
