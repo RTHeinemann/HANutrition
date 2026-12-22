@@ -102,3 +102,78 @@ def test_cursor_binding_and_staleness(modules,tmp_path):
             assert (await call(query='Cursor',limit=1,cursor=cursor))['error']['code']=='stale_cursor'
         finally:await rt.close()
     asyncio.run(run())
+
+
+def test_two_connections_normalized_receipt_and_expiry(modules,tmp_path,monkeypatch):
+    import importlib
+    from datetime import timedelta
+    async def run():
+        path=str(tmp_path/'parallel.db');first=modules.runtime.Runtime(path,str(tmp_path));await first.open()
+        second=modules.runtime.Runtime(path,str(tmp_path));await second.open()
+        hass=NS(auth=NS(async_get_user=AsyncMock(return_value=NS(is_active=True,groups=[]))),config=NS(time_zone='UTC'))
+        try:
+            a=await first.worker(first.db.create_subject);await first.worker(first.db.configure_identity,'alice','human',a,{'foods:read','foods:write','diary:read','diary:write','diary:delete'})
+            f,r=await first.worker(lambda:first.db.catalog_create(a,'Parallel',{'protein':n(16)}))
+            p=dict(food_id=f,food_revision=r,quantity=250,unit='g',local_date='2026-12-22',meal_type='breakfast',idempotency_key='same')
+            async def call(rt,op,**args):return await rt.application.execute(hass,NS(user_id='alice'),a,op,**args)
+            results=await asyncio.gather(call(first,'diary/create_entry',**p),call(second,'diary/create_entry',**{**p,'quantity':'250.000'}))
+            assert results[0]['data']==results[1]['data']
+            assert await first.worker(lambda:first.db.get_connection().execute('SELECT count(*) FROM diary_entries WHERE subject_id=?',(a,)).fetchone()[0])==1
+            proposal=(await call(first,'diary/delete_proposal',entry_id=results[0]['data']['entry_id'],expected_version=1,idempotency_key='proposal'))['data']
+            module=importlib.import_module('hn_unit.diary');real=module.datetime
+            class Future(real):
+                @classmethod
+                def now(cls,tz=None):return real.now(tz)+timedelta(minutes=11)
+            monkeypatch.setattr(module,'datetime',Future)
+            before=await first.worker(lambda:tuple(first.db.get_connection().iterdump()))
+            assert (await call(first,'diary/confirm_delete',proposal_id=proposal['proposal_id'],idempotency_key='expired'))['error']['code']=='confirmation_expired'
+            assert before==await first.worker(lambda:tuple(first.db.get_connection().iterdump()))
+        finally:await first.close();await second.close()
+    asyncio.run(run())
+
+
+def test_api_query_budget_and_private_cursor_isolation(modules,tmp_path):
+    async def run():
+        rt=modules.runtime.Runtime(':memory:',str(tmp_path));await rt.open()
+        hass=NS(auth=NS(async_get_user=AsyncMock(return_value=NS(is_active=True,groups=[]))),config=NS(time_zone='UTC'))
+        try:
+            a=await rt.worker(rt.db.create_subject);b=await rt.worker(rt.db.create_subject)
+            await rt.worker(rt.db.configure_identity,'alice','human',a,{'foods:read','foods:write'})
+            await rt.worker(rt.db.configure_identity,'bob','human',b,{'foods:read','foods:write'})
+            for i in range(3):await rt.worker(lambda:rt.db.catalog_create(a,'Visible '+str(i),{}))
+            statements=[];await rt.worker(lambda:rt.db.get_connection().set_trace_callback(statements.append))
+            first=await rt.application.execute(hass,NS(user_id='alice'),a,'foods/search',limit=1)
+            await rt.worker(lambda:rt.db.get_connection().set_trace_callback(None))
+            assert 'data' in first,first
+            assert len(statements)<20
+            await rt.worker(lambda:rt.db.catalog_create(b,'Unrelated private',{}))
+            second=await rt.application.execute(hass,NS(user_id='alice'),a,'foods/search',limit=1,cursor=first['data']['next_cursor'])
+            assert 'data' in second,second
+            assert first['data_revision']==second['data_revision']
+        finally:await rt.close()
+    asyncio.run(run())
+
+
+def test_timeout_during_write_retries_once(modules,tmp_path):
+    import threading
+    import time
+    async def run():
+        rt=modules.runtime.Runtime(':memory:',str(tmp_path));await rt.open()
+        hass=NS(auth=NS(async_get_user=AsyncMock(return_value=NS(is_active=True,groups=[]))),config=NS(time_zone='UTC'))
+        try:
+            a=await rt.worker(rt.db.create_subject);await rt.worker(rt.db.configure_identity,'alice','human',a,{'foods:write','foods:read','diary:read','diary:write'})
+            f,r=await rt.worker(lambda:rt.db.catalog_create(a,'Timeout',{'protein':n(16)}))
+            entered=threading.Event();original=rt.db.diary_write
+            def delayed(*args,**kwargs):entered.set();time.sleep(.1);return original(*args,**kwargs)
+            rt.db.diary_write=delayed
+            p=dict(food_id=f,food_revision=r,quantity=250,unit='g',meal_type='breakfast',local_date='2026-12-22',idempotency_key='timeout')
+            async def call():return await rt.application.execute(hass,NS(user_id='alice'),a,'diary/create_entry',**p)
+            task=asyncio.create_task(call());assert await asyncio.to_thread(entered.wait,2)
+            try:await asyncio.wait_for(task,.001)
+            except asyncio.TimeoutError:pass
+            else:raise AssertionError('Expected timeout')
+            rt.db.diary_write=original
+            result=await call();assert 'data' in result,result
+            assert await rt.worker(lambda:rt.db.get_connection().execute('SELECT count(*) FROM diary_entries WHERE subject_id=?',(a,)).fetchone()[0])==1
+        finally:await rt.close()
+    asyncio.run(run())

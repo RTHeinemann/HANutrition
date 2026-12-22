@@ -37,7 +37,7 @@ def test_search_before_after(modules,tmp_path):
                         for _ in range(3):
                             start=perf_counter();search(s,query,limit=50);latencies.append(round((perf_counter()-start)*1000,3))
                         if implementation=='after':assert len(sql)<20
-                        results.append(dict(storage=storage,size=size,implementation=implementation,query=query,sql=len(sql),median_ms=statistics.median(latencies),samples_ms=latencies,count=result['count']))
+                        results.append(dict(sqlite_page_bytes=db.get_connection().execute('PRAGMA page_size').fetchone()[0]*db.get_connection().execute('PRAGMA page_count').fetchone()[0],storage=storage,size=size,implementation=implementation,query=query,sql=len(sql),median_ms=statistics.median(latencies),samples_ms=latencies,count=result['count']))
             finally:db.close()
-    report=dict(python=platform.python_version(),sqlite=sqlite3.sqlite_version,results=results)
+    report=dict(python=platform.python_version(),sqlite=sqlite3.sqlite_version,machine=platform.machine(),repetitions=3,cache='warm connection, same synthetic database',results=results)
     print('P15_BENCHMARK='+json.dumps(report,sort_keys=True))

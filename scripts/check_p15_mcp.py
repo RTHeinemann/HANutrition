@@ -1,0 +1,65 @@
+"""Actual MCP stdio protocol against isolated HA. Synthetic credentials only."""
+import asyncio
+import json
+import os
+from pathlib import Path
+import sys
+_auth=json.loads(Path('/fixture/test-auth.json').read_text())
+os.environ['HOMEASSISTANT_URL']='http://hn-p15-ha:8123'
+os.environ['HOMEASSISTANT_TOKEN']=_auth['agent']['access_token']
+from ha_mcp._vendor.fastmcp import Client
+from ha_mcp._vendor.fastmcp.client.transports import StdioTransport
+
+async def main():
+    auth=json.loads(Path('/fixture/test-auth.json').read_text());a=auth['agent'];subject=auth['alice']['subject']
+    env={**os.environ,'HOMEASSISTANT_URL':'http://hn-p15-ha:8123','HOMEASSISTANT_TOKEN':a['access_token'],'READ_ONLY_MODE':'true','HA_MCP_DISABLE_SETTINGS_UI':'true'}
+    def data(result):
+        if result.structured_content:return result.structured_content
+        return json.loads(result.content[0].text)
+    transport=StdioTransport(command='/app/.venv/bin/ha-mcp',args=[],env=env)
+    async with Client(transport) as client:
+        tools=await client.list_tools();names=[t.name for t in tools]
+        # Read-only intentionally hides/blocks generic WS, including read commands.
+        try:
+            result=await client.call_tool('ha_call_service',{'ws_command':'hanutrition/v1/diary/day_summary','data':{'subject':subject,'payload':{'local_date':'2026-12-22'}}},raise_on_error=False)
+            result_text=json.dumps(data(result))
+        except Exception as error:result_text=str(error)
+        assert 'READ_ONLY' in result_text or 'not found' in result_text.lower() or 'unknown tool' in result_text.lower(),result_text
+        print('NATIVE_HAMCP_READONLY_WS_BLOCKED',flush=True)
+    native_env={**env,'READ_ONLY_MODE':'false'}
+    async with Client(StdioTransport(command='/app/.venv/bin/ha-mcp',args=[],env=native_env)) as client:
+        await client.call_tool('ha_get_skill_guide',{})
+        response=await client.call_tool('ha_call_service',{'domain':'hanutrition','service':'capabilities_v1','return_response':True},raise_on_error=False)
+        raw=data(response)
+        assert 'service_response' in json.dumps(raw) and 'websocket' in json.dumps(raw),raw
+        print('NATIVE_HAMCP_SUPPORTS_RESPONSE_PASS',flush=True)
+    env['HN_ALLOW_WRITES']='false'
+    async with Client(StdioTransport(command=sys.executable,args=['/checks/p15_mcp_adapter.py'],env=env)) as client:
+        caps=data(await client.call_tool('nutrition_request',{'operation':'capabilities','subject':subject,'payload':{}}))
+        assert caps['data']['identity_kind']=='technical',caps
+        denied=data(await client.call_tool('nutrition_request',{'operation':'diary/create_entry','subject':subject,'payload':{}}))
+        assert denied['error']['code']=='forbidden',denied
+        result=data(await client.call_tool('nutrition_request',{'operation':'diary/day_summary','subject':subject,'payload':{'local_date':'2026-12-22'}}))
+        assert 'data' in result,result
+        assert 'known_sum' in result['data']['metrics']['protein'],result
+        print('REAL_MCP_ADAPTER_AUTH_AND_READONLY_PASS',flush=True)
+    proof=json.loads(Path('/fixture/transport-proof.json').read_text())
+    env['HN_ALLOW_WRITES']='true'
+    async with Client(StdioTransport(command=sys.executable,args=['/checks/p15_mcp_adapter.py'],env=env)) as client:
+        async def request(op,payload):return data(await client.call_tool('nutrition_request',{'operation':op,'subject':subject,'payload':payload}))
+        mcp_payload={**proof['payload'],'idempotency_key':'mcp-own-entry'}
+        result=await request('diary/create_entry',mcp_payload)
+        receipt=result['data']
+        assert (await request('diary/create_entry',mcp_payload))['data']==receipt
+        path=Path('/fixture/mcp-proof.json')
+        if os.environ.get('HN_EXPECT_RESTART')=='true':
+            assert json.loads(path.read_text())==receipt
+            print('REAL_MCP_RESTART_REPLAY_PASS',flush=True)
+        else:path.write_text(json.dumps(receipt))
+        result=await request('diary/create_entry',{**mcp_payload,'quantity':125})
+        assert result['error']['code']=='conflict',result
+        denied=await request('diary/confirm_delete',{'proposal_id':proof['proposal'],'idempotency_key':'mcp-confirm'})
+        assert denied['error']['code']=='forbidden',denied
+        print('REAL_MCP_WRITE_RECEIPT_CONFLICT_HUMAN_ONLY_PASS',flush=True)
+
+asyncio.run(main())

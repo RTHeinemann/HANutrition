@@ -32,3 +32,49 @@ jobs:
           -v "$PWD/scripts/check_ha_runtime.py:/check.py:ro"
           -v "$PWD/scripts:/checks:ro"
           --entrypoint python homeassistant/home-assistant:2026.12.1 /check.py
+  ha-p15-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Disposable synthetic network and browser client
+        run: |
+          mkdir -p .ha-p15-test
+          npm --prefix .ha-p15-test install playwright@1.66.1 --no-audit --no-fund
+          docker network create --internal hn-p15-isolated
+          docker run -d --name hn-p15-ha --network hn-p15-isolated \
+            -e HN_TEST_UID="$(id -u)" -e HN_TEST_GID="$(id -g)" \
+            -v "$PWD/.ha-p15-test:/config" \
+            -v "$PWD/custom_components:/config/custom_components:ro" \
+            -v "$PWD/scripts/serve_p15_test.py:/serve.py:ro" \
+            --entrypoint python homeassistant/home-assistant:2026.12.1 /serve.py
+          echo "HN_TEST_URL=http://$(docker inspect hn-p15-ha --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}'):8123" >> "$GITHUB_ENV"
+      - name: Real HTTP, WebSocket, human browser and isolated MCP
+        run: |
+          for i in $(seq 1 60); do curl -fsS "$HN_TEST_URL/" -o /dev/null && test -f .ha-p15-test/test-auth.json && break; sleep 1; done
+          node scripts/prepare_p15_test.cjs
+          docker exec -i hn-p15-ha python - < scripts/check_p15_transport.py
+          node scripts/check_p15_browser.cjs
+          docker run --rm --user 0:0 --network hn-p15-isolated \
+            -v "$PWD/scripts:/checks:ro" -v "$PWD/.ha-p15-test:/fixture" \
+            --entrypoint /app/.venv/bin/python ghcr.io/homeassistant-ai/ha-mcp@sha256:ac52bdc92f4b4c88f5aff85f5e1660860823d3486147f82b6726ea9b9d06cbe6 /checks/check_p15_mcp.py > .ha-p15-test/mcp.log 2>&1
+          grep -E 'NATIVE_HAMCP|REAL_MCP_' .ha-p15-test/mcp.log
+          docker restart hn-p15-ha
+          for i in $(seq 1 60); do curl -fsS "$HN_TEST_URL/" -o /dev/null && break; sleep 1; done
+          docker run --rm --user 0:0 --network hn-p15-isolated -e HN_EXPECT_RESTART=true \
+            -v "$PWD/scripts:/checks:ro" -v "$PWD/.ha-p15-test:/fixture" \
+            --entrypoint /app/.venv/bin/python ghcr.io/homeassistant-ai/ha-mcp@sha256:ac52bdc92f4b4c88f5aff85f5e1660860823d3486147f82b6726ea9b9d06cbe6 /checks/check_p15_mcp.py > .ha-p15-test/mcp-restart.log 2>&1
+          grep -E 'NATIVE_HAMCP|REAL_MCP_' .ha-p15-test/mcp-restart.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: synthetic-p15-browser-review
+          path: docs/review/p15-*.png
+      - name: Remove disposable test infrastructure
+        if: always()
+        run: |
+          docker rm -f hn-p15-ha || true
+          docker network rm hn-p15-isolated || true

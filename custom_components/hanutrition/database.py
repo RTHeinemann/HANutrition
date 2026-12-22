@@ -105,6 +105,7 @@ class NutritionDatabase(DiaryRepository, CatalogRepository, Repository):
                     backup=Path(self.db_path+'.pre-p14e-'+str(uuid4())+'.backup')
                     migration.backup_database(self.db_path,backup)
                     attest(self._conn,checked,backup.name)
+            self._catalog_indexes()
             return
         with transaction(self._conn):
             if admission == 'fresh':
@@ -135,6 +136,14 @@ class NutritionDatabase(DiaryRepository, CatalogRepository, Repository):
             self._conn.execute("INSERT INTO migration_reports(version,report_json) VALUES(5,?)",(json.dumps({'from_version':version,'to_version':5,'normalized_history':'unchanged','functional_preflight':version<=3}),))
             validate_structure(self._conn,5)
             self._conn.execute(f"PRAGMA user_version={VERSION}")
+
+        self._catalog_indexes()
+
+    def _catalog_indexes(self):
+        # Optional non-unique accelerators only: no changed logical schema,
+        # constraints or version contract. Admission always precedes DDL.
+        self._conn.execute('CREATE INDEX IF NOT EXISTS catalog_barcode ON food_revisions(barcode,food_id,revision)')
+        self._conn.execute('CREATE INDEX IF NOT EXISTS catalog_visibility ON foods(visibility,deleted_at,owner_subject_id)')
 
     def _create_legacy_schema(self):
         cursor = self._conn.cursor()

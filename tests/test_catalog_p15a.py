@@ -32,3 +32,16 @@ def test_f14_search_bounded_sql_and_private(db):
     assert result['count']==100 and len(result['candidates'])==10
     assert hidden not in {x['food_id'] for x in result['candidates']}
     assert len(statements)<20
+    plan=" ".join(row[3] for row in c.execute("EXPLAIN QUERY PLAN "+statements[0]))
+    assert "catalog_barcode" in plan
+
+
+def test_f15_real_readonly_evidence_and_basis_admission(db):
+    s=owner(db);f,r=db.create_food(s,'Evidence',{'protein':{**n(16),'legacy_exact':'16.000'},'fat':n(2,'fat')})
+    form=db.catalog_get(s,f)['nutrients'];form['protein']['value']=20
+    db.catalog_update(s,f,1,nutrients=form)
+    assert db.catalog_get(s,f)['nutrients']['protein']['legacy_exact']=='16.000'
+    assert db.catalog_get(s,f,r)['nutrients']['protein']['value']==16
+    before=tuple(db.get_connection().iterdump())
+    with pytest.raises(ValueError):db.catalog_update(s,f,2,basis=200,nutrients={'protein':n(40)})
+    assert before==tuple(db.get_connection().iterdump())

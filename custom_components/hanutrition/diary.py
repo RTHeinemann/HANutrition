@@ -26,6 +26,12 @@ class DiaryRepository:
         if not r:raise CatalogError('not_found')
         meal=c.execute('SELECT meal_type FROM diary_meals WHERE id=?',(entry['meal_id'],)).fetchone()[0]
         metadata=json.loads(r['reason']) if r['reason'].startswith('{') else {'meal_type':meal}
+        if not r['reason'].startswith('{'):
+            successor=c.execute('SELECT reason FROM diary_entry_revisions WHERE entry_id=? AND revision=?',(entry_id,r['revision']+1)).fetchone()
+            if successor and successor[0].startswith('{'):
+                previous=json.loads(successor[0]).get('previous_meal_id')
+                original=c.execute('SELECT meal_type FROM diary_meals WHERE id=? AND subject_id=?',(previous,subject)).fetchone()
+                if original:metadata['meal_type']=original[0]
         nutrients={n['code']:dict(value=None if n['consumed_scaled'] is None else Decimal(n['consumed_scaled'])/1000,basis_value=None if n['basis_scaled'] is None else Decimal(n['basis_scaled'])/1000,unit=n['unit'],status=n['status'],definition=n['definition'],method=n['method']) for n in c.execute('SELECT * FROM diary_snapshot_nutrients WHERE entry_revision_id=?',(r['id'],))}
         for code in METRICS:nutrients.setdefault(code,dict(value=None,basis_value=None,status='missing',unit='kcal' if code=='energy_kcal' else 'g',definition=code,method=None))
         return dict(entry_id=entry_id,version=entry['version'],revision=r['revision'],revision_id=r['id'],deleted=entry['deleted_at'] is not None,name=r['copied_name'],food_revision=r['food_revision_id'],quantity=None if r['quantity_scaled'] is None else Decimal(r['quantity_scaled'])/1000,basis=None if r['basis_scaled'] is None else Decimal(r['basis_scaled'])/1000,unit=r['unit'],local_date=r['local_date'],timezone=r['timezone'],occurred_at=r['occurred_at'],time_precision=r['time_precision'],created_at=r['created_at'],note=r['copied_notes'],nutrients=nutrients,**metadata)
@@ -71,24 +77,26 @@ class DiaryRepository:
             if food:require(food['basis_status']=='known')
             entry_id=old['entry_id'];number=old['version']+1
         else:raise CatalogError('validation_error')
-        canonical_date(p['local_date']);require(p['meal_type'] in MEALS)
+        canonical_date(p['local_date']);require(isinstance(p['meal_type'],str) and p['meal_type'] in MEALS)
         require(p.get('note') is None or isinstance(p['note'],str) and len(p['note'])<=4000)
         if p.get('occurred_at') is not None:
             text(p['occurred_at']);instant=datetime.fromisoformat(p['occurred_at'])
             require(instant.tzinfo is not None and instant.astimezone(ZoneInfo(timezone_name)).date().isoformat()==p['local_date'])
         basis=food['basis']['quantity'] if food else old['basis'];unit=food['basis']['unit'] if food else old['unit']
         numeric(p['quantity'],positive=True,maximum='1000000');require(p['unit']==unit)
+        require('multiplier' not in p or bool(p.get('portion_id')))
         if p.get('portion_id'):
             require(food is not None) # Portion resolution always explicitly binds the selected food revision.
             portion=self.catalog_portion_quantity(subject,food['food_id'],food['revision_id'],p['portion_id'],p.get('multiplier',1))
             p.update(quantity=portion['quantity'],unit=portion['unit'])
         require(p['unit']==unit)
         amount=numeric(p['quantity'],positive=True,maximum='1000000');base=numeric(basis,positive=True,maximum='1000000')
+        previous_meal=c.execute('SELECT meal_id FROM diary_entries WHERE id=?',(entry_id,)).fetchone() if old else None
         meal=uid();revision_id=uid()
         c.execute('INSERT INTO diary_meals(id,subject_id,local_date,meal_type) VALUES(?,?,?,?)',(meal,subject,p['local_date'],p['meal_type']))
         if old:c.execute('UPDATE diary_entries SET meal_id=?,current_revision=?,version=? WHERE id=? AND subject_id=?',(meal,number,number,entry_id,subject))
         else:c.execute('INSERT INTO diary_entries(id,subject_id,meal_id) VALUES(?,?,?)',(entry_id,subject,meal))
-        metadata=dict(meal_type=p['meal_type'],portion_id=p.get('portion_id'),multiplier=p.get('multiplier'))
+        metadata=dict(format_version=1,change_reason=operation,previous_meal_id=previous_meal[0] if previous_meal else None,meal_type=p['meal_type'],portion_id=p.get('portion_id'),multiplier=p.get('multiplier'))
         c.execute('''INSERT INTO diary_entry_revisions(id,entry_id,revision,food_revision_id,copied_name,quantity_scaled,basis_scaled,unit,occurred_at,local_date,timezone,time_precision,actor_id,reason,copied_notes) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',(revision_id,entry_id,number,food['revision_id'] if food else old['food_revision'],food['name'] if food else old['name'],amount,base,unit,p.get('occurred_at'),p['local_date'],timezone_name,'instant' if p.get('occurred_at') else 'date_only',actor,canonical(metadata),p.get('note')))
         nutrients=food['nutrients'] if food else {code:{**item,'value':item['basis_value']} for code,item in old['nutrients'].items()}
         for code,item in nutrients.items():

@@ -160,3 +160,7 @@ log_quick:
         number:
           min: 0
           mode: box
+
+capabilities_v1:
+  name: HANutrition API v1 capabilities
+  description: "Returns supported operations and the private WebSocket transport. No personal diary payloads are accepted by this action."

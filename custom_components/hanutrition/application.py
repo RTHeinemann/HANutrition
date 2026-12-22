@@ -18,6 +18,20 @@ def wire(value):
     return json.loads(json.dumps(value,default=lambda v:float(v) if isinstance(v,Decimal) else str(v)))
 
 
+def normalized_payload(value):
+    if isinstance(value,dict):
+        from .catalog_validation import numeric
+        result={}
+        for key,item in value.items():
+            if key in {'quantity','basis','multiplier','value'} and item is not None:
+                number=numeric(item)
+                result[key]=number//1000 if number%1000==0 else float(Decimal(number)/1000)
+            else:result[key]=normalized_payload(item)
+        return result
+    if isinstance(value,(list,tuple)):return [normalized_payload(item) for item in value]
+    return value
+
+
 class Application:
     def __init__(self,runtime):self.runtime=runtime
 
@@ -29,12 +43,24 @@ class Application:
                 if not rt.loaded:raise CatalogError('unavailable')
                 require(isinstance(operation,str) and operation in READS.keys()|WRITES.keys()|{'capabilities'})
                 if operation=='capabilities':
+                    require(not payload)
                     identity=await rt.worker(rt.db.identity,actor)
                     user=await hass.auth.async_get_user(actor) if actor else None
                     if not user or not user.is_active or not identity or not identity.enabled:raise AccessDenied()
-                    return dict(api_version='1',request_id=request_id,calculation_version='1',data=dict(subject=identity.subject,identity_kind=identity.kind,scopes=sorted(identity.scopes),operations=sorted(READS.keys()|WRITES.keys()),timezone=hass.config.time_zone))
+                    target=subject or identity.subject
+                    effective=set()
+                    if target:
+                        for gate in set(READS.values())|set(WRITES.values()):
+                            try:
+                                await rt.authorizer.authorize(hass,actor,target,gate)
+                                effective.add(OPERATIONS[gate])
+                            except AccessDenied:pass
+                    allowed=sorted(op for op,gate in (READS|WRITES).items() if OPERATIONS[gate] in effective and (op!='diary/confirm_delete' or identity.kind=='human' and identity.subject==target))
+                    return dict(api_version='1',request_id=request_id,calculation_version='1',data=dict(subject=identity.subject,identity_kind=identity.kind,scopes=sorted(effective),operations=allowed,supported_operations=sorted(READS.keys()|WRITES.keys()),timezone=hass.config.time_zone))
                 gate=(READS|WRITES)[operation]
                 await rt.authorizer.authorize(hass,actor,subject,gate)
+                if operation in {'diary/delete_proposal','diary/confirm_delete'}:
+                    await rt.authorizer.authorize(hass,actor,subject,'diary_list')
                 # Authorization immediately precedes queued work and is rechecked in
                 # the BEGIN IMMEDIATE transaction, including receipt replays.
                 def work():
@@ -43,7 +69,26 @@ class Application:
                         identity=db.identity(actor);scope=OPERATIONS[gate]
                         if not identity or not identity.enabled or scope not in identity.scopes or not (identity.kind=='human' and identity.subject==subject or db.allows(actor,subject,scope,datetime.now(timezone.utc))):raise AccessDenied()
                         return identity
+                    def validate_args(args):
+                        if operation.startswith('foods/'):
+                            op=operation.split('/')[1];args=dict(args)
+                            require(not ('food_id' in args and 'food' in args))
+                            if 'food_id' in args:args['food']=args.pop('food_id')
+                            validate_request(op,args)
+                        else:
+                            shapes={
+                                'diary/create_entry':({'food_id','food_revision','quantity','unit','local_date','meal_type'},{'occurred_at','note','portion_id','multiplier'}),
+                                'diary/update_entry':({'entry_id','expected_version','changes'},set()),
+                                'diary/get_entry':({'entry_id'},{'revision'}),
+                                'diary/list':({'start_date','end_date_exclusive'},{'limit','offset'}),
+                                'diary/day_summary':({'local_date'},set()),
+                                'diary/delete_proposal':({'entry_id','expected_version'},set()),
+                                'diary/confirm_delete':({'proposal_id'},set()),
+                            }
+                            required,optional=shapes[operation]
+                            require(required<=set(args) and set(args)<=required|optional)
                     def dispatch(args):
+                        validate_args(args)
                         if operation.startswith('foods/'):
                             op=operation.split('/')[1];args=dict(args)
                             if 'food_id' in args:args['food']=args.pop('food_id')
@@ -65,7 +110,11 @@ class Application:
                         binding=hashlib.sha256(canonical(dict(actor=actor,subject=subject,operation=operation,filters=args)).encode()).hexdigest()
                         # Persisted change markers survive close/reopen. No secret or
                         # authority is carried by a cursor; each page is reauthorized.
-                        state=hashlib.sha256(canonical([tuple(r) for r in c.execute("SELECT (SELECT coalesce(max(id),0) FROM audit_events),(SELECT count(*) FROM command_receipts),(SELECT coalesce(sum(current_revision),0) FROM foods),(SELECT coalesce(sum(version),0) FROM diary_entries),(SELECT group_concat(aliases_json||favorite||portions_json) FROM food_preferences)")]).encode()).hexdigest()
+                        if operation=='foods/search':
+                            rows=c.execute("""SELECT f.id,f.current_revision,f.visibility,p.favorite,p.aliases_json,p.portions_json FROM foods f LEFT JOIN food_preferences p ON p.food_id=f.id AND p.subject_id=:subject WHERE f.deleted_at IS NULL AND (f.owner_subject_id=:subject OR f.visibility='public_import' OR (f.visibility='shared' AND EXISTS(SELECT 1 FROM food_shares WHERE food_id=f.id AND subject_id=:subject))) ORDER BY f.id""",dict(subject=subject)).fetchall()
+                        else:
+                            rows=c.execute('SELECT id,version,deleted_at FROM diary_entries WHERE subject_id=? ORDER BY id',(subject,)).fetchall()
+                        state=hashlib.sha256(canonical([tuple(r) for r in rows]).encode()).hexdigest()
                         offset=0
                         if cursor is not None:
                             text(cursor);require(len(cursor)<=2048)
@@ -79,7 +128,8 @@ class Application:
                         result['data_revision']=state
                         return result
                     args=dict(payload);key=args.pop('idempotency_key',None);text(key);require(len(key)<=200)
-                    digest=hashlib.sha256(canonical(dict(subject=subject,payload=args)).encode()).hexdigest()
+                    validate_args(args)
+                    digest=hashlib.sha256(canonical(dict(subject=subject,payload=normalized_payload(args))).encode()).hexdigest()
                     with transaction(c):
                         authorized()
                         receipt=c.execute('SELECT * FROM command_receipts WHERE actor_id=? AND operation=? AND idempotency_key=?',(actor,operation,key)).fetchone()
@@ -90,10 +140,10 @@ class Application:
                         c.execute('INSERT INTO command_receipts(actor_id,operation,idempotency_key,canonical_request_id,result_reference) VALUES(?,?,?,?,?)',(actor,operation,key,digest,canonical(result)))
                         return result
                 result=wire(await rt.worker(work))
-                return dict(api_version='1',request_id=request_id,calculation_version='1',data_revision=hashlib.sha256(canonical(result).encode()).hexdigest(),data=result)
+                return dict(api_version='1',request_id=request_id,calculation_version='1',data_revision=result.get('data_revision',hashlib.sha256(canonical(result).encode()).hexdigest()) if isinstance(result,dict) else hashlib.sha256(canonical(result).encode()).hexdigest(),data=result)
             except AccessDenied:
                 return dict(api_version='1',request_id=request_id,error={'code':'forbidden'})
-            except (CatalogError,ValueError,TypeError) as error:
+            except (CatalogError,ValueError) as error:
                 # Shape errors only; unknown programming exceptions stay visible.
                 codes={'validation_error','not_found','conflict','confirmation_expired','forbidden','stale_cursor','unavailable'}
                 return dict(api_version='1',request_id=request_id,error={'code':str(error) if str(error) in codes else 'validation_error'})

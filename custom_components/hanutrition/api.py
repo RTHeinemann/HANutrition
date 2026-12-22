@@ -15,6 +15,15 @@ async def interactive(hass,connection):
 
 
 async def register_api(hass):
+    from homeassistant.core import SupportsResponse
+    async def capabilities_action(call):
+        rt=hass.data.get(DOMAIN,{}).get('runtime')
+        if rt is None:return {'api_version':'1','error':{'code':'unavailable'}}
+        result=await rt.application.execute(hass,call.context,None,'capabilities')
+        if 'error' in result:return result
+        # Deliberately no subject, scopes or private food/diary payloads in actions.
+        return {'api_version':'1','calculation_version':'1','data':{'transport':'websocket','operations':result['data']['supported_operations']}}
+    hass.services.async_register(DOMAIN,'capabilities_v1',capabilities_action,schema=vol.Schema({}),supports_response=SupportsResponse.ONLY)
     for operation in [*READS,*WRITES,'capabilities','onboarding']:
         command='hanutrition/v1/'+operation
         def factory(op,cmd):

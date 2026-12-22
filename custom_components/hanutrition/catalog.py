@@ -352,20 +352,24 @@ class CatalogRepository:
         c.create_function('hn_fold',1,fold,deterministic=True)
         # Only authorized lightweight rows enter ranking. Details are loaded by get
         # after an explicit selection, never N+1 for the entire catalog.
-        rows=c.execute("""WITH candidates AS (
+        rows=c.execute("""WITH visible AS NOT MATERIALIZED (
           SELECT f.id food_id,r.id revision_id,r.revision,r.name,r.brand,r.barcode,
                  f.visibility,f.owner_subject_id,coalesce(p.favorite,0) favorite,
-                 hn_rank(f.id,r.barcode,r.name,r.brand,p.aliases_json) rank
+                 p.aliases_json
           FROM foods f JOIN food_revisions r ON r.food_id=f.id AND r.revision=f.current_revision
           LEFT JOIN food_preferences p ON p.food_id=f.id AND p.subject_id=:subject
           WHERE f.deleted_at IS NULL
           AND EXISTS(SELECT 1 FROM subjects WHERE id=:subject AND status='bound')
           AND (f.owner_subject_id=:subject OR f.visibility='public_import' OR
                (f.visibility='shared' AND EXISTS(SELECT 1 FROM food_shares WHERE food_id=f.id AND subject_id=:subject)))
-          AND (:favorites=0 OR p.favorite=1))
+          AND (:favorites=0 OR p.favorite=1)), candidates AS (
+          SELECT *,0 rank FROM visible WHERE food_id=:query
+          UNION ALL SELECT *,1 rank FROM visible WHERE :query!='' AND barcode=:query AND food_id!=:query
+          UNION ALL SELECT *,hn_rank(food_id,barcode,name,brand,aliases_json) rank
+          FROM visible WHERE food_id!=:query AND (:query='' OR barcode IS NULL OR barcode!=:query))
           SELECT *,count(*) OVER() total FROM candidates WHERE rank<4
           ORDER BY rank,hn_fold(name),food_id LIMIT :limit OFFSET :offset""",
-          dict(subject=subject,favorites=int(favorites),limit=limit,offset=offset)).fetchall()
+          dict(subject=subject,query=query,favorites=int(favorites),limit=limit,offset=offset)).fetchall()
         result=[]
         for row in rows:
             item={k:row[k] for k in ('food_id','revision_id','revision','name','brand','barcode','visibility')}
