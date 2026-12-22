@@ -84,3 +84,21 @@ def test_diary_time_missing_portion_and_atomicity(modules,tmp_path):
             assert (await call('diary/confirm_delete',proposal_id=proposal['proposal_id'],idempotency_key='confirm'))['error']['code']=='conflict'
         finally:await rt.close()
     asyncio.run(run())
+
+
+def test_cursor_binding_and_staleness(modules,tmp_path):
+    async def run():
+        rt=modules.runtime.Runtime(':memory:',str(tmp_path));await rt.open()
+        hass=NS(auth=NS(async_get_user=AsyncMock(return_value=NS(is_active=True,groups=[]))),config=NS(time_zone='UTC'))
+        try:
+            a=await rt.worker(rt.db.create_subject);await rt.worker(rt.db.configure_identity,'alice','human',a,{'foods:read','foods:write','diary:read'})
+            for i in range(3):await rt.worker(lambda:rt.db.catalog_create(a,'Cursor '+str(i),{}))
+            async def call(**p):return await rt.application.execute(hass,NS(user_id='alice'),a,'foods/search',**p)
+            first=(await call(query='Cursor',limit=1))['data'];cursor=first['next_cursor']
+            second=(await call(query='Cursor',limit=1,cursor=cursor))['data']
+            assert first['candidates'][0]['food_id']!=second['candidates'][0]['food_id']
+            assert (await call(query='Other',limit=1,cursor=cursor))['error']['code']=='stale_cursor'
+            await rt.worker(lambda:rt.db.catalog_create(a,'Cursor new',{}))
+            assert (await call(query='Cursor',limit=1,cursor=cursor))['error']['code']=='stale_cursor'
+        finally:await rt.close()
+    asyncio.run(run())

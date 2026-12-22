@@ -77,6 +77,7 @@ class DiaryRepository:
             text(p['occurred_at']);instant=datetime.fromisoformat(p['occurred_at'])
             require(instant.tzinfo is not None and instant.astimezone(ZoneInfo(timezone_name)).date().isoformat()==p['local_date'])
         basis=food['basis']['quantity'] if food else old['basis'];unit=food['basis']['unit'] if food else old['unit']
+        numeric(p['quantity'],positive=True,maximum='1000000');require(p['unit']==unit)
         if p.get('portion_id'):
             require(food is not None) # Portion resolution always explicitly binds the selected food revision.
             portion=self.catalog_portion_quantity(subject,food['food_id'],food['revision_id'],p['portion_id'],p.get('multiplier',1))

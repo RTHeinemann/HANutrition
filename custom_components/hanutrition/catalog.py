@@ -182,6 +182,9 @@ class CatalogRepository:
         if (changes.get('metadata') or {}).get('barcode') is not None and not isinstance(changes['metadata']['barcode'],str): raise CatalogError('validation_error')
         provided_values='nutrients' in changes
         values=changes.pop('nutrients',None)
+        basis_changed=('basis' in changes and scaled(changes['basis'],positive=True,maximum='1000000')!=scaled(old['basis']['quantity'],positive=True,maximum='1000000')) or ('unit' in changes and changes['unit']!=old['basis']['unit'])
+        if basis_changed and any(n['value'] is not None and code not in (values or {}) for code,n in old['nutrients'].items()):
+            raise CatalogError('Explicit nutrient values required for basis change')
         legacy=self._legacy_lineage(food)
         if values is not None:
             merged={k:dict(v) for k,v in old['nutrients'].items()}
@@ -334,8 +337,8 @@ class CatalogRepository:
                 return {'quantity':quantity,'unit':portion['unit'],'food_revision_id':revision}
         raise CatalogError('not_found')
 
-    def catalog_search(self, subject, query='', *, limit=50, favorites=False):
-        validate_request('search',dict(query=query,limit=limit,favorites=favorites))
+    def catalog_search(self, subject, query='', *, limit=50, favorites=False, offset=0):
+        validate_request('search',dict(query=query,limit=limit,favorites=favorites,offset=offset))
         c=self.get_connection()
         q=fold(query)
         def rank(food,barcode,name,brand,aliases):
@@ -361,8 +364,8 @@ class CatalogRepository:
                (f.visibility='shared' AND EXISTS(SELECT 1 FROM food_shares WHERE food_id=f.id AND subject_id=:subject)))
           AND (:favorites=0 OR p.favorite=1))
           SELECT *,count(*) OVER() total FROM candidates WHERE rank<4
-          ORDER BY rank,hn_fold(name),food_id LIMIT :limit""",
-          dict(subject=subject,favorites=int(favorites),limit=limit)).fetchall()
+          ORDER BY rank,hn_fold(name),food_id LIMIT :limit OFFSET :offset""",
+          dict(subject=subject,favorites=int(favorites),limit=limit,offset=offset)).fetchall()
         result=[]
         for row in rows:
             item={k:row[k] for k in ('food_id','revision_id','revision','name','brand','barcode','visibility')}
@@ -370,7 +373,7 @@ class CatalogRepository:
             if row['visibility']!='public_import':item['owner']={'subject_id':row['owner_subject_id'],'is_self':row['owner_subject_id']==subject}
             result.append(item)
         count=rows[0]['total'] if rows else 0
-        return dict(candidates=result,count=count,has_more=count>limit)
+        return dict(candidates=result,count=count,has_more=count>offset+limit)
 
     @atomic
     def catalog_adopt_legacy(self, actor, food, evidence):

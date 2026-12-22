@@ -75,7 +75,7 @@ def portions_shape(value):
 # Required and optional keys are explicit for every entry point, including reads.
 SHAPES={
  'get':({'food'},{'revision','archived'}),
- 'search':(set(),{'query','limit','favorites'}),
+ 'search':(set(),{'query','limit','favorites','offset'}),
  'create':({'name','nutrients'},{'basis','unit','portions','metadata','category','provenance'}),
  'update':({'food','expected_version'},{'name','nutrients','basis','unit','portions','metadata','category'}),
  'archive':({'food','expected_version'},{'archived'}),
@@ -103,4 +103,5 @@ def validate_request(operation,payload):
         elif key=='unit': require(isinstance(value,str) and value in {'g','ml'})
         elif key in {'basis','multiplier'}: numeric(value,positive=True,maximum='1000000')
         elif key=='query': require(isinstance(value,str))
+        elif key=='offset': require(type(value) is int and 0<=value<=1000000)
         elif key=='limit': require(type(value) is int and 1<=value<=200)

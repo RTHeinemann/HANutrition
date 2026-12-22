@@ -58,7 +58,26 @@ class Application:
                         return getattr(db,'diary_'+op)(subject,**args)
                     if operation in READS:
                         authorized()
-                        return dispatch(payload)
+                        args=dict(payload)
+                        if operation not in {'foods/search','diary/list'}:return dispatch(args)
+                        require('offset' not in args)
+                        cursor=args.pop('cursor',None)
+                        binding=hashlib.sha256(canonical(dict(actor=actor,subject=subject,operation=operation,filters=args)).encode()).hexdigest()
+                        # Persisted change markers survive close/reopen. No secret or
+                        # authority is carried by a cursor; each page is reauthorized.
+                        state=hashlib.sha256(canonical([tuple(r) for r in c.execute("SELECT (SELECT coalesce(max(id),0) FROM audit_events),(SELECT count(*) FROM command_receipts),(SELECT coalesce(sum(current_revision),0) FROM foods),(SELECT coalesce(sum(version),0) FROM diary_entries),(SELECT group_concat(aliases_json||favorite||portions_json) FROM food_preferences)")]).encode()).hexdigest()
+                        offset=0
+                        if cursor is not None:
+                            text(cursor);require(len(cursor)<=2048)
+                            try:decoded=json.loads(base64.urlsafe_b64decode(cursor))
+                            except (ValueError,TypeError):raise CatalogError('stale_cursor') from None
+                            if not isinstance(decoded,dict) or decoded.get('binding')!=binding or decoded.get('state')!=state:raise CatalogError('stale_cursor')
+                            offset=decoded.get('offset');require(type(offset) is int and 0<=offset<=1000000)
+                        result=dispatch(dict(args,offset=offset))
+                        if result['has_more']:
+                            result['next_cursor']=base64.urlsafe_b64encode(canonical(dict(binding=binding,state=state,offset=offset+args.get('limit',50))).encode()).decode()
+                        result['data_revision']=state
+                        return result
                     args=dict(payload);key=args.pop('idempotency_key',None);text(key);require(len(key)<=200)
                     digest=hashlib.sha256(canonical(dict(subject=subject,payload=args)).encode()).hexdigest()
                     with transaction(c):
