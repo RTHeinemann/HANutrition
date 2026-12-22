@@ -383,6 +383,7 @@ class CatalogRepository:
     def catalog_ensure(self,subject,**payload):
         """Called only in application BEGIN IMMEDIATE; exhaustive visible recheck."""
         validate_request('ensure',payload)
+        rejected=payload.pop('rejected_candidates',{})
         import re
         key=lambda value: re.sub(r'[^a-z0-9]+',' ',fold(value or '')).strip()
         name=key(payload['name']);metadata=payload.get('metadata') or {}
@@ -410,6 +411,7 @@ class CatalogRepository:
             offset+=200
         if len(exact)==1:
             return dict(status='reused',food=self.catalog_get(subject,exact[0]['food_id'],exact[0]['revision_id']))
+        candidates=[item for item in candidates if rejected.get(item['food_id'])!=item['revision_id']]
         if candidates:return dict(status='needs_selection',candidates=candidates)
         food,revision=self.catalog_create.__wrapped__(self,subject,**payload)
         return dict(status='created',food=self.catalog_get(subject,food,revision))

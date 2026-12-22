@@ -51,3 +51,8 @@ Auftrag belegt ganze Pizza zum Mittag. Menü allein liefert KEIN Gewicht/keine
 Nährwerte. Schätzung samt Massengrundlage transparent, nicht als Etikett ausgeben.
 Folgeauftrag „halbe vom letzten Mal“: wiederfinden, konkrete alte Foodrevision/
 Portion verwenden, multiplier=0.5 und neue command_id. Keine Kopie/Neuschätzung.
+
+Ähnliche, nach Prüfung NICHT passende Produkte (z.B. andere konkrete Größe):
+Erst Details vergleichen. Dann kann spec.rejected_candidates die geprüften
+FoodID→RevisionID-Paare enthalten. Keine blinde Ausschlussliste. Unbekannte oder
+geänderte Kandidaten erneut prüfen, tatsächliche Mehrdeutigkeit bleibt Rückfrage.

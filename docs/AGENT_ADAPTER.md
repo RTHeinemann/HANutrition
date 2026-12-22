@@ -101,3 +101,13 @@ Originalbilder werden nicht gespeichert. Kein automatischer Visiondienst.
 
 F26: Definition im Auftrag/Repo/der verfügbaren Historie nicht auffindbar. Als
 **offener nicht definierter Reviewpunkt** beibehalten, kein erfundener Inhalt/Fix.
+
+### Geprüfte Nichttreffer / neue Varianten
+`spec.rejected_candidates` ist optional ausschließlich für Ensure/Create-Tool:
+Mapping `{food_id:revision_id}` aus der tatsächlich geprüften Kandidatenliste.
+Agent darf diese IDs erst nach Fooddetails/Variantenvergleich als unpassend
+verwerfen. Kein pauschales Ignorieren ähnlicher Foods. Der Server filtert nur
+exakt diese Revisionen; neue/geänderte Kandidaten führen erneut zu needs_selection.
+Ein eindeutiger exakter vorhandener Treffer wird weiterhin wiederverwendet,
+nicht über diese Liste dupliziert. Neue Entscheidung = neue Schritt-Intention/
+command_id; identische Retries behalten identische Kandidatenentscheidung.
