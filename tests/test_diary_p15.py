@@ -178,3 +178,25 @@ def test_timeout_during_write_retries_once(modules,tmp_path):
             assert await rt.worker(lambda:rt.db.get_connection().execute('SELECT count(*) FROM diary_entries WHERE subject_id=?',(a,)).fetchone()[0])==1
         finally:await rt.close()
     asyncio.run(run())
+
+
+def test_delegated_human_confirmation_requires_explicit_read_delete_grants(modules,tmp_path):
+    async def run():
+        rt=modules.runtime.Runtime(':memory:',str(tmp_path));await rt.open()
+        hass=NS(auth=NS(async_get_user=AsyncMock(return_value=NS(is_active=True,groups=[]))),config=NS(time_zone='UTC'))
+        try:
+            a=await rt.worker(rt.db.create_subject);b=await rt.worker(rt.db.create_subject)
+            for actor,subject in [('alice',a),('bob',b)]:await rt.worker(rt.db.configure_identity,actor,'human',subject,{'diary:read','diary:write','diary:delete','foods:read','foods:write'})
+            f,r=await rt.worker(lambda:rt.db.catalog_create(a,'Confirmed',{}))
+            async def call(op,actor='alice',**p):return await rt.application.execute(hass,NS(user_id=actor),a,op,**p)
+            entry=(await call('diary/create_entry',food_id=f,food_revision=r,quantity=100,unit='g',local_date='2026-12-22',meal_type='snack',idempotency_key='create'))['data']['entry_id']
+            proposal=(await call('diary/delete_proposal',entry_id=entry,expected_version=1,idempotency_key='proposal'))['data']['proposal_id']
+            args=dict(actor='bob',proposal_id=proposal,idempotency_key='confirm')
+            assert (await call('diary/confirm_delete',**args))['error']['code']=='forbidden'
+            await rt.worker(rt.db.grant,'bob',a,'diary:delete',datetime(2999,1,1,tzinfo=timezone.utc))
+            assert (await call('diary/confirm_delete',**args))['error']['code']=='forbidden'
+            await rt.worker(rt.db.grant,'bob',a,'diary:read',datetime(2999,1,1,tzinfo=timezone.utc))
+            assert (await call('diary/confirm_delete',**args))['data']['deleted']
+            assert (await call('diary/get_entry',entry_id=entry,revision=1))['data']['quantity']==100
+        finally:await rt.close()
+    asyncio.run(run())

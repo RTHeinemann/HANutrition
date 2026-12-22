@@ -120,7 +120,7 @@ class DiaryRepository:
 
     def diary_confirm_delete(self,subject,actor,proposal_id):
         text(proposal_id);c=self.get_connection();identity=self.identity(actor)
-        if not identity or identity.kind!='human' or identity.subject!=subject:raise CatalogError('forbidden')
+        if not identity or not identity.enabled or identity.kind!='human':raise CatalogError('forbidden')
         proposal=c.execute('SELECT * FROM confirmation_proposals WHERE id=? AND subject_id=?',(proposal_id,subject)).fetchone()
         if not proposal:raise CatalogError('not_found')
         original=c.execute("SELECT result FROM audit_events WHERE object_id=? AND subject_id=? AND operation='diary:delete_template'",(proposal_id,subject)).fetchone()

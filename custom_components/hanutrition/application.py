@@ -55,7 +55,7 @@ class Application:
                                 await rt.authorizer.authorize(hass,actor,target,gate)
                                 effective.add(OPERATIONS[gate])
                             except AccessDenied:pass
-                    allowed=sorted(op for op,gate in (READS|WRITES).items() if OPERATIONS[gate] in effective and (op!='diary/confirm_delete' or identity.kind=='human' and identity.subject==target))
+                    allowed=sorted(op for op,gate in (READS|WRITES).items() if OPERATIONS[gate] in effective and (op not in {'diary/delete_proposal','diary/confirm_delete'} or 'diary:read' in effective) and (op!='diary/confirm_delete' or identity.kind=='human'))
                     data=dict(subject=identity.subject,identity_kind=identity.kind,scopes=sorted(effective),operations=allowed,supported_operations=sorted(READS.keys()|WRITES.keys()),timezone=hass.config.time_zone)
                     return dict(api_version='1',request_id=request_id,calculation_version='1',data_revision=hashlib.sha256(canonical(data).encode()).hexdigest(),data=data)
                 gate=(READS|WRITES)[operation]
