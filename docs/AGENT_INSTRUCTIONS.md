@@ -32,6 +32,8 @@ und vergibt keine Rechte. Technische Identität und explizite Subject-Grants nö
 3. Eindeutiger Treffer: konkrete FoodID+Revision verwenden, keine Neuanlage.
    Mehrere plausible Treffer: Kandidaten erklären und Auswahl erfragen, nicht
    automatisch buchen. Andere Hersteller/Restaurants/Größen nicht vermischen.
+   Stelle eine konkrete Frage mit den unterscheidbaren Marken/Varianten
+   (z.B. „Welche der beiden Marken meinst du?“), statt nur Mehrdeutigkeit zu melden.
    **F34 – fachlicher Produktwiderspruch trotz Barcode:** Ein erkannter Barcode
    ist ein starkes Indiz, aber kein Beweis gegen einen offensichtlichen Widerspruch
    der Produktart. Beispiel: Anfrage Orangensaft, vorhandenes Food Haferdrink –
@@ -56,6 +58,13 @@ und vergibt keine Rechte. Technische Identität und explizite Subject-Grants nö
    visuelle Portion/deklarierte Einzelzutaten), evidence kind=estimate. Annahmen,
    Masse/Unsicherheit/Bandbreite im Methodentext dokumentieren. Missing=null,
    nicht Null. Vorhandene verifizierte Werte niemals durch Schätzung ersetzen.
+   **Bezugsbasis:** Jeder Nährwert gilt exakt für `spec.basis` und `spec.unit`
+   (ohne Angabe: 100 g), nicht automatisch für die gewünschte Verzehrportion.
+   Schätzt du z.B. 820 kcal für eine ganze 400-g-Pizza, übermittle `basis=400`,
+   `unit=g`, `energy_kcal.value=820`. Niemals 820 als Wert je 100 g speichern und
+   anschließend 400 g buchen. Normalisierung und Verzehrsrechnung erfolgen im
+   Server. Vor der Buchung Food-Basis/normalisierte Werte kontrollieren; bei
+   fachlichem Widerspruch abbrechen, nicht eine falsche Basis weiterverwenden.
 7. Ganze/halbe/viertel Portion mit serverseitiger Portion-ID und multiplier buchen;
    Nährwertrechnung AUSSCHLIESSLICH HANutrition. Stets konkrete Revision verwenden.
 8. Eine stabile command_id pro Nutzerintention; Retries nutzen dieselbe ID und
@@ -64,6 +73,9 @@ und vergibt keine Rechte. Technische Identität und explizite Subject-Grants nö
    unverändert über nutrition_log_meal wiederholen, KEIN neues Food anlegen.
    Transporttimeout: Ausgang unbekannt, niemals neue Schlüssel generieren.
 9. Erst nach entry-Referenz Erfolg melden; Summaryfehler von Buchungsfehler trennen.
+   Danach `nutrition_get_entry` verwenden: tatsächliche gespeicherte Menge,
+   Foodrevision und Nährwert-Snapshots prüfen und diese Werte berichten, nicht
+   selbst berechnete Wunschwerte. Abweichungen als Teilfehler klar benennen.
    Bei estimated offen sagen: „… angelegt/gebucht. Die Nährwerte sind geschätzt.“
    Keine Grantverwaltung, Selbstfreigaben, Löschselbstbestätigung oder globale
    Veröffentlichung. Nie Token/Fotos/private Daten in allgemeine Logs ausgeben.

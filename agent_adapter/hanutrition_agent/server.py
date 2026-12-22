@@ -45,6 +45,11 @@ async def nutrition_create_food(subject:str,spec:dict,evidence:dict,command_id:s
     method on EACH value. No image/base64/unknown evidence fields. command_id is a
     stable nonblank ID for this intent; retries keep identical ID and payload.
     Returns data.status created/reused/needs_selection. Never overwrite a conflict.
+    All nutrient values are per spec.basis in spec.unit (defaults: 100 g), NOT
+    per requested meal. Whole-pizza estimate 820 kcal for 400 g: set basis=400,
+    unit=g and energy_kcal.value=820. Do NOT store 820 with basis=100 then book
+    400 g. HANutrition normalizes and computes consumed nutrients. Read back the
+    food basis/normalized_nutrients before booking; never silently rescale values.
     """
     return await workflow.create(subject,spec,evidence,command_id)
 @server.tool()
@@ -135,6 +140,11 @@ async def nutrition_capture_meal(subject:str,spec:dict,evidence:dict,meal:dict,c
     needs_selection means ASK, no booking. food_ready_diary_failed means food
     exists: retry returned resume.payload via nutrition_log_meal, not new food.
     Report success only with entry reference. Never ignore semantic conflicts (F34).
+    Nutrient values are per spec.basis in spec.unit, never implicitly per portion.
+    Example: total 820 kcal estimated for 400 g means basis=400, unit=g, value=820;
+    with basis=100 the value would instead be per 100 g. Let HANutrition perform
+    normalization/consumption arithmetic, then read nutrition_get_entry and report
+    its actual stored nutrients. A stored result mismatch is not a success.
     """
     return await workflow.capture(subject,spec,evidence,meal,command_id,queries)
 
