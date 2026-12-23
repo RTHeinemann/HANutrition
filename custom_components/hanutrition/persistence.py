@@ -77,13 +77,23 @@ class Repository:
             row = c.execute('SELECT ha_user_id FROM subjects WHERE id=?',(subject,)).fetchone()
             if row is None or row[0] not in (None,actor):
                 raise ValueError('Explicit subject binding conflict')
+            # HAGym-parity auto-trust may already have bound this actor to its
+            # own deterministic lane (subjects.id == actor). An explicit binding
+            # wins: release the auto lane so the UNIQUE ha_user_id is freed.
+            c.execute("UPDATE subjects SET ha_user_id=NULL,status='legacy_unbound' WHERE ha_user_id=? AND id!=?",(actor,subject))
             c.execute("UPDATE subjects SET ha_user_id=?,status='bound' WHERE id=?",(actor,subject))
         elif subject is not None:
             raise ValueError('Technical identity cannot own human subject')
         existing = c.execute('SELECT kind,subject_id FROM identities WHERE actor_id=?',(actor,)).fetchone()
-        if existing and tuple(existing) != (kind,subject):
+        # An auto-trust identity (human, subject_id == actor_id) is a provisional
+        # default, not a deliberate choice: explicit configuration may replace it.
+        # Any other existing identity still requires a separate reviewed migration.
+        if existing and tuple(existing) != (kind,subject) and not (existing[0]=='human' and existing[1]==actor):
             raise ValueError('Identity rebinding requires separate reviewed migration')
-        c.execute('INSERT INTO identities VALUES(?,?,?,?) ON CONFLICT(actor_id) DO UPDATE SET enabled=excluded.enabled',(actor,kind,subject,int(enabled)))
+        # Full replacement is safe because the guard above only lets this call
+        # through when the existing identity is auto-trust shaped (subject_id ==
+        # actor_id, the provisional default) or already matches (kind, subject).
+        c.execute('INSERT INTO identities VALUES(?,?,?,?) ON CONFLICT(actor_id) DO UPDATE SET kind=excluded.kind,subject_id=excluded.subject_id,enabled=excluded.enabled',(actor,kind,subject,int(enabled)))
         c.execute('DELETE FROM identity_scopes WHERE actor_id=?',(actor,))
         c.executemany('INSERT INTO identity_scopes VALUES(?,?)',[(actor,s) for s in scopes])
         c.execute("INSERT INTO audit_events(subject_id,operation,object_id,result) VALUES(?,'identity:configure',?,'ok')",(subject,actor))

@@ -191,6 +191,64 @@ def test_add_food_unlocked_under_auto_trust_locked_without_it(modules, tmp_path)
     asyncio.run(run())
 
 
+def test_explicit_binding_wins_over_auto_lane(modules, tmp_path):
+    """configure_identity after auto-trust: the explicit binding wins and the
+    provisional auto lane is released (no UNIQUE ha_user_id violation)."""
+    async def run():
+        rt = modules.runtime.Runtime(str(tmp_path / 'rebind.db'), str(tmp_path))
+        await rt.open()
+        users = {'u1': NS(is_active=True, groups=[], name='User One')}
+        hass = make_hass(users)
+        hass.data = {'hanutrition': {'runtime': rt}}
+        try:
+            # First trusted contact creates the deterministic auto lane.
+            await modules.services._handle_log_meal(hass, call_for('u1', MEAL))
+            assert await lane(rt, 'u1') == [('u1', 'u1', 'bound')]
+            # Admin onboards u1 onto an explicit subject: must not collide.
+            explicit = await rt.worker(rt.db.create_subject)
+            await rt.worker(rt.db.configure_identity, 'u1', 'human', explicit,
+                           {'diary:read', 'diary:write'})
+            assert await identities_of(rt, 'u1') == [('u1', 'human', explicit, 1)]
+            # The auto lane was released; the explicit binding is authoritative.
+            released = await fetchall(rt, "SELECT ha_user_id, status FROM subjects WHERE id='u1'")
+            assert released == [(None, 'legacy_unbound')]
+            # Writes now land in the explicit subject's lane.
+            await modules.services._handle_log_meal(
+                hass, call_for('u1', {**MEAL, 'subject': explicit}))
+            assert (await fetchall(rt, "SELECT COUNT(*) FROM food_entries"))[0][0] == 2
+        finally:
+            await rt.close()
+    asyncio.run(run())
+
+
+def test_non_auto_identity_still_requires_reviewed_migration(modules, tmp_path):
+    """The old guard stays: an explicit human identity (subject != actor) may
+    not be rebound, and technical identities never may."""
+    async def run():
+        rt = modules.runtime.Runtime(str(tmp_path / 'guard.db'), str(tmp_path))
+        await rt.open()
+        try:
+            first = await rt.worker(rt.db.create_subject)
+            second = await rt.worker(rt.db.create_subject)
+            await rt.worker(rt.db.configure_identity, 'u1', 'human', first, {'diary:read'})
+            with pytest.raises(ValueError, match='reviewed migration'):
+                await rt.worker(rt.db.configure_identity, 'u1', 'human', second, {'diary:read'})
+            # Failed rebinding rolled back: the first binding survives.
+            assert await identities_of(rt, 'u1') == [('u1', 'human', first, 1)]
+            await rt.worker(rt.db.configure_identity, 'tech1', 'technical', None, {'diary:read'})
+            # A fresh unowned subject lets the call reach the identity guard:
+            # technical identities may never be rebound.
+            third = await rt.worker(rt.db.create_subject)
+            with pytest.raises(ValueError, match='reviewed migration'):
+                await rt.worker(rt.db.configure_identity, 'tech1', 'human', third, {'diary:read'})
+            # Binding a subject another human already owns stays blocked too.
+            with pytest.raises(ValueError, match='binding conflict'):
+                await rt.worker(rt.db.configure_identity, 'tech1', 'human', first, {'diary:read'})
+        finally:
+            await rt.close()
+    asyncio.run(run())
+
+
 def test_capabilities_provisions_on_first_contact(modules, tmp_path):
     async def run():
         rt = modules.runtime.Runtime(str(tmp_path / 'caps.db'), str(tmp_path))
