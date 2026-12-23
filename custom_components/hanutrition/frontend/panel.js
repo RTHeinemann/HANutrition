@@ -35,7 +35,7 @@ class HANutritionPanel extends HTMLElement{
   if(write)this.keys.delete(fingerprint);return result.data;
  }
  async start(){try{const caps=await this.api('capabilities');this.subject=caps.subject;this.zone=caps.timezone;this.operations=caps.operations;this.date=new Intl.DateTimeFormat('sv-SE',{timeZone:this.zone}).format(new Date());await this.load();}catch(e){this.shell();this.root.innerHTML='<h2>Willkommen</h2><p>Eigenes persönliches Tagebuch anlegen. Legacy-Daten werden nicht übernommen.</p><button id="onboard">Eigenes Tagebuch erstellen</button>';this.root.querySelector('button').onclick=()=>this.guard(async()=>{const r=await this._hass.callWS({type:'hanutrition/v1/onboarding'});if(r.error)throw Error('Interaktive menschliche Anmeldung erforderlich');this.subject=r.data.subject;await this.start();});}}
- shell(){this.shadowRoot.innerHTML=`<style>
+ shell(){const today=this.zone?new Intl.DateTimeFormat('sv-SE',{timeZone:this.zone}).format(new Date()):'';const dateText=this.date?new Date(this.date+'T12:00:00Z').toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric',timeZone:'UTC'}):'';this.shadowRoot.innerHTML=`<style>
  :host{display:block;color:var(--primary-text-color,#202c29);background:var(--primary-background-color,#f4f7f5);height:100%;overflow:auto;font:16px system-ui}*{box-sizing:border-box}main{max-width:1000px;margin:auto;padding:16px 16px 48px}header{display:flex;align-items:center;gap:12px}header img{width:36px;height:36px;border-radius:11px}h1{font-size:21px;letter-spacing:-.55px}header #ha-menu{border:1px solid var(--divider-color,#dce6e6);border-radius:11px;width:38px;height:38px;min-height:38px;padding:0;background:transparent}nav,.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}nav{background:var(--secondary-background-color,#f1f5f5);border-radius:11px;padding:3px;gap:2px;margin:18px 0 21px;flex-wrap:nowrap}nav button{flex:1 0 auto;padding:0 6px;border:0;border-radius:8px;color:var(--secondary-text-color,#586e74);height:34px;min-height:34px;white-space:nowrap;font-size:13px;font-weight:550;background:transparent}nav button:hover{background:var(--divider-color,#dce6e6)}nav .small{display:none}button,input,select,textarea{font:inherit;min-height:44px;border:1px solid #879c92;border-radius:10px;padding:8px 12px;color:inherit;background:var(--card-background-color,#fff)}button{cursor:pointer}button.primary,nav button[aria-current=true]{background:#087957;color:white;border-color:#087957;box-shadow:0 1px 3px #00332526}button:disabled{opacity:.5}label{display:flex;flex-direction:column;gap:6px;margin:12px 0}input,select,textarea{max-width:100%;width:100%}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}article,.card{background:var(--card-background-color,#fff);padding:16px;border:1px solid #c9d6ce;border-radius:14px;margin:12px 0}article p{margin:8px 0}.muted{color:var(--secondary-text-color,#52665b)}#status{white-space:pre-wrap}#status:not(:empty){padding:12px;background:#fff0c7;color:#453700;border-radius:8px}.danger{color:#aa2020}.thumb{width:56px;height:56px;object-fit:cover;border-radius:8px;vertical-align:middle}.hero{max-width:240px;max-height:240px;object-fit:cover;border-radius:12px;margin:8px 0}dialog{border:1px solid #879c92;border-radius:16px;max-width:92vw;color:inherit;background:var(--card-background-color,#fff)}@media(max-width:500px){main{padding:10px}h1{font-size:18px}nav button{flex:1;padding:0 4px;font-size:12px}nav .wide{display:none}nav .small{display:inline}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
  .field{position:relative}.field .unit{position:absolute;right:12px;bottom:12px;color:var(--secondary-text-color,#52665b);font-size:14px}.field input{padding-right:56px}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-left:6px}.dot.known{background:#2e9e5b}.dot.estimated{background:#e0a32e}.dot.missing{background:#c4cfc8}.product{display:flex;gap:18px;align-items:center;flex-wrap:wrap}.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.chip{background:#eef3f0;border:1px solid #c9d6ce;border-radius:999px;padding:4px 12px;font-size:14px}.portion{display:flex;gap:12px;flex-wrap:wrap;align-items:end}.portion label{flex:1;min-width:160px}details.micros{border:1px dashed #c9d6ce;border-radius:12px;padding:14px 16px}details.micros summary{cursor:pointer;font-weight:700}footer.bar{position:fixed;left:0;right:0;bottom:0;background:var(--card-background-color,#fff);border-top:1px solid #c9d6ce;padding:12px 16px;display:flex;gap:12px;justify-content:flex-end;z-index:5}footer.bar .status{margin-right:auto;color:var(--secondary-text-color,#52665b)}</style><style>
 .diary-card{--protein:light-dark(#007351,#97edac);--fat:light-dark(#6dce9b,#389b72);--carb:light-dark(#21a974,#56c991);--kcal:light-dark(#355b63,#a5c9d1);--track:light-dark(#dfe9e7,#38494c);--green:light-dark(#076e51,#80e1b4);--mint:light-dark(#e4f6ed,#21443c);--panel:light-dark(#f4f8f7,#202e32);--soft:light-dark(#f1f5f5,#263337);--line:var(--divider-color,#dce6e6);--outline:light-dark(#068aaf,#5bdaf7);--danger:light-dark(#a42d36,#ffa3a7);--fg:var(--primary-text-color,#182f32);--muted:var(--secondary-text-color,#586e74);max-width:624px;margin:0 auto;padding:22px;border-radius:22px;box-shadow:0 8px 36px #1332390d,0 0 0 1px #172a3010;font-size:14px;line-height:1.4;font-variant-numeric:tabular-nums;color:var(--fg)}
@@ -147,30 +147,32 @@ class HANutritionPanel extends HTMLElement{
  .diary-card .nutrient .row,.diary-card .nutrient strong{font-size:11px}.diary-card .nutrient .percent{font-size:10px;min-width:26px}
 }
 
-.catalog-card{--protein:light-dark(#007351,#97edac);--fat:light-dark(#6dce9b,#389b72);--carb:light-dark(#21a974,#56c991);--kcal:light-dark(#355b63,#a5c9d1);--track:light-dark(#dfe9e7,#38494c);--green:light-dark(#076e51,#80e1b4);--mint:light-dark(#e4f6ed,#21443c);--panel:light-dark(#f4f8f7,#202e32);--soft:light-dark(#f1f5f5,#263337);--line:var(--divider-color,#dce6e6);--outline:light-dark(#068aaf,#5bdaf7);--danger:light-dark(#a42d36,#ffa3a7);--fg:var(--primary-text-color,#182f32);--muted:var(--secondary-text-color,#586e74);max-width:624px;margin:0 auto;padding:22px;border-radius:22px;box-shadow:0 8px 36px #1332390d,0 0 0 1px #172a3010;font-size:14px;line-height:1.4;font-variant-numeric:tabular-nums;color:var(--fg)}
-.catalog-card h2{font-size:17px;letter-spacing:-.35px;line-height:1.3;margin:0}
-.catalog-card .catalog-head{display:flex;align-items:center;justify-content:space-between}
-.catalog-card .primary{font-size:13px;padding:0 13px;background:#087957;color:#fff;border-color:#087957;font-weight:650;min-height:36px}
-.catalog-card .primary:hover{background:#056749}
-.catalog-card .search{display:flex;flex-direction:row;align-items:center;gap:8px;background:var(--panel);border-radius:11px;padding:0 12px;margin:14px 0;color:var(--muted)}
-.catalog-card .search input{background:none;border:none;color:var(--fg);padding-left:0;min-height:40px}
-.catalog-card .catalog-filter{display:flex;align-items:center;gap:12px;margin:0 0 10px}
-.catalog-card .filter{display:flex;flex-direction:row;align-items:center;gap:8px;margin:0;font-size:13px;font-weight:550}
-.catalog-card .filter select{width:auto;min-height:36px;padding:0 10px}
-.catalog-card .food{display:flex;align-items:center;padding:10px 0;border-top:1px solid var(--line);gap:10px}
-.catalog-card .food:first-child{border-top:0}
-.catalog-card .food .foodText{flex:1;min-width:0;overflow-wrap:anywhere}
-.catalog-card .food strong{font-size:14px;font-weight:650}
-.catalog-card .food .muted{margin-top:3px;font-size:12px;color:var(--muted)}
-.catalog-card .itemIcon{width:36px;height:36px;flex-shrink:0;display:grid;place-items:center;border-radius:11px;background:var(--mint);color:var(--green)}
-.catalog-card .thumb{width:36px;height:36px;object-fit:cover;border-radius:11px;flex-shrink:0}
-.catalog-card .iconBtn{width:34px;color:var(--muted);flex-shrink:0;padding:0;border:0;background:none;min-height:34px;display:inline-flex;align-items:center;justify-content:center}
-.catalog-card .iconBtn[data-select]{color:var(--green)}
-.catalog-card .blank{padding:18px;text-align:center;color:var(--muted)}
-@media(max-width:564px){.catalog-card{padding:15px}.catalog-card h2{font-size:16px}.catalog-card .food{gap:6px}.catalog-card .food strong{font-size:13px}.catalog-card .food .muted{font-size:11px}.catalog-card .iconBtn{width:28px}}
-</style><main><header><button id="ha-menu" aria-label="HA-Menü">☰</button><img src="/hanutrition-brand/icon.png" alt=""><h1>HANutrition</h1></header><nav>${['diary','search','own'].map(v=>`<button data-view="${v}" aria-current="${this.view===v}">${v==='diary'?DE[v]:`<span class="wide">${DE[v]}</span><span class="small">${v==='search'?'Lebensmittel':'Eigene'}</span>`}</button>`).join('')}</nav><p id="status" role="status" aria-live="polite"></p><section id="content"></section></main>`;
+.diary-card .catalog h2{font-size:17px;letter-spacing:-.35px;line-height:1.3;margin:0}
+.diary-card .catalog .catalog-head{display:flex;align-items:center;justify-content:space-between}
+.diary-card .catalog .primary{font-size:13px;padding:0 13px;background:#087957;color:#fff;border-color:#087957;font-weight:650;min-height:36px}
+.diary-card .catalog .primary:hover{background:#056749}
+.diary-card .catalog .search{display:flex;flex-direction:row;align-items:center;gap:8px;background:var(--panel);border-radius:11px;padding:0 12px;margin:14px 0;color:var(--muted)}
+.diary-card .catalog .search input{background:none;border:none;color:var(--fg);padding-left:0;min-height:40px}
+.diary-card .catalog .catalog-filter{display:flex;align-items:center;gap:12px;margin:0 0 10px}
+.diary-card .catalog .filter{display:flex;flex-direction:row;align-items:center;gap:8px;margin:0;font-size:13px;font-weight:550}
+.diary-card .catalog .filter select{width:auto;min-height:36px;padding:0 10px}
+.diary-card .catalog .food{display:flex;align-items:center;padding:10px 0;border-top:1px solid var(--line);gap:10px}
+.diary-card .catalog .food:first-child{border-top:0}
+.diary-card .catalog .food .foodText{flex:1;min-width:0;overflow-wrap:anywhere}
+.diary-card .catalog .food strong{font-size:14px;font-weight:650}
+.diary-card .catalog .food .muted{margin-top:3px;font-size:12px;color:var(--muted)}
+.diary-card .catalog .itemIcon{width:36px;height:36px;flex-shrink:0;display:grid;place-items:center;border-radius:11px;background:var(--mint);color:var(--green)}
+.diary-card .catalog .thumb{width:36px;height:36px;object-fit:cover;border-radius:11px;flex-shrink:0}
+.diary-card .catalog .iconBtn{width:34px;color:var(--muted);flex-shrink:0;padding:0;border:0;background:none;min-height:34px;display:inline-flex;align-items:center;justify-content:center}
+.diary-card .catalog .iconBtn[data-select]{color:var(--green)}
+.diary-card .catalog .blank{padding:18px;text-align:center;color:var(--muted)}
+@media(max-width:564px){.diary-card .catalog h2{font-size:16px}.diary-card .catalog .food{gap:6px}.diary-card .catalog .food strong{font-size:13px}.diary-card .catalog .food .muted{font-size:11px}.diary-card .catalog .iconBtn{width:28px}}
+</style><main><header><button id="ha-menu" aria-label="HA-Menü">☰</button><img src="/hanutrition-brand/icon.png" alt=""><h1>HANutrition</h1></header><article class="card diary-card"><div class="diary-top"><div class="symbol">${icon('apple',22)}</div><h1>Ernährung</h1><div class="date"><button id="prev" aria-label="Vortag">${icon('prev',16)}</button><label>${icon('calendar',16)}<span id="day-label">${this.date&&this.date===today?'Heute, ':''}${dateText}</span><input id="day" type="date" value="${esc(this.date||'')}" aria-label="Datum auswählen"></label><button id="next" aria-label="Folgetag">${icon('next',16)}</button></div><button id="today" ${this.date!==today?'':'hidden'}>Heute</button></div><nav>${['diary','search','own'].map(v=>`<button data-view="${v}" aria-current="${this.view===v}">${v==='diary'?DE[v]:`<span class="wide">${DE[v]}</span><span class="small">${v==='search'?'Lebensmittel':'Eigene'}</span>`}</button>`).join('')}</nav><p id="status" role="status" aria-live="polite"></p><section id="content"></section></article></main>`;
   this.shadowRoot.querySelector('#ha-menu').onclick=()=>this.dispatchEvent(new CustomEvent('hass-toggle-menu',{bubbles:true,composed:true}));
   this.root=this.shadowRoot.querySelector('#content');this.shadowRoot.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{this.view=b.dataset.view;this.guard(()=>this.load());});
+  for(const [id,n] of [['prev',-1],['next',1]]){const b=this.shadowRoot.querySelector('#'+id);if(b)b.onclick=()=>{this.date=this.nextDate(this.date,n);this.guard(()=>this.load());};}
+  const tb=this.shadowRoot.querySelector('#today');if(tb)tb.onclick=()=>{this.date=today;this.guard(()=>this.load());};
+  const di=this.shadowRoot.querySelector('#day');if(di)di.onchange=e=>{this.date=e.target.value;this.guard(()=>this.load());};
  }
  async guard(fn){this.shadowRoot.querySelectorAll('button').forEach(b=>b.disabled=true);try{await fn();}catch(e){this.shadowRoot.querySelector('#status').textContent=e.message;}finally{this.shadowRoot.querySelectorAll('button').forEach(b=>b.disabled=b.dataset.unavailable==='true');}}
  message(text){this.shadowRoot.querySelector('#status').textContent=text;}
@@ -209,8 +211,6 @@ class HANutritionPanel extends HTMLElement{
   const macroEnergy={protein:(dayTotals.protein||0)*4,fat:(dayTotals.fat||0)*9,carbohydrate_available:(dayTotals.carbohydrate_available||0)*4};
   const macroTotal=macroEnergy.protein+macroEnergy.fat+macroEnergy.carbohydrate_available;
   const ratio=k=>macroTotal?macroEnergy[k]/macroTotal:0;
-  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:this.zone}).format(new Date());
-  const dateText=new Date(this.date+'T12:00:00Z').toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric',timeZone:'UTC'});
   const statusText=list.entries.length?'Erfasster Tag – Vollständigkeit nicht bestätigt':'Keine Einträge: Aufnahme unbekannt';
   const distribution=['protein','fat','carbohydrate_available'].map(k=>`<div class="nutrient" style="--color:var(${macroVar(k)})" title="${DE[k]} · ${fmt1(macroEnergy[k])} kcal">
    <div class="row"><span class="wide">${DE[k]}</span><span class="small">${k==='carbohydrate_available'?'KH':DE[k]}</span><strong>${fmt1(dayTotals[k])} ${esc(summary.metrics[k]?.unit||'g')}</strong><span class="percent">${macroTotal?fmt0(ratio(k)*100)+' %':'–'}</span></div>
@@ -241,16 +241,7 @@ class HANutritionPanel extends HTMLElement{
      <button class="link" data-add="${meal}">${icon('plus',16)}Zum ${meal==='snack'?'Snack':DE[meal]} hinzufügen</button></div></section>`;
   }).join('');
   const pending=this._pendingSection;this._pendingSection=null;
-  this.root.innerHTML=`<article class="card diary-card">
-   <div class="diary-top"><div class="symbol">${icon('apple',22)}</div><h1>Ernährung</h1>
-    <div class="date">
-     <button id="prev" aria-label="Vortag">${icon('prev',16)}</button>
-     <label>${icon('calendar',16)}<span id="day-label">${this.date===today?'Heute, ':''}${dateText}</span><input id="day" type="date" value="${esc(this.date)}" aria-label="Datum auswählen"></label>
-     <button id="next" aria-label="Folgetag">${icon('next',16)}</button>
-    </div>
-    <button id="today" ${this.date===today?'hidden':''}>Heute</button>
-   </div>
-   <div class="row diary-title"><h2>Tagesübersicht</h2><span class="caption" title="Die Vollständigkeit des Tages ist noch nicht bestätigt.">${icon('clock',15)}${esc(statusText)}</span></div>
+  this.root.innerHTML=`<div class="row diary-title"><h2>Tagesübersicht</h2><span class="caption" title="Die Vollständigkeit des Tages ist noch nicht bestätigt.">${icon('clock',15)}${esc(statusText)}</span></div>
    <div class="overview">
     <div class="chart">${ring(['protein','fat','carbohydrate_available'].map(k=>[ratio(k),`var(${macroVar(k)})`]))}<div class="center">${icon('flame',26)}<strong>${fmt1(dayTotals.energy_kcal)}</strong>kcal</div></div>
     <div id="distribution">${distribution}</div>
@@ -261,11 +252,8 @@ class HANutritionPanel extends HTMLElement{
     <div id="meals">${meals}</div>
     <p class="muted hint">Die Ringe zeigen den Anteil der Mahlzeit an den Tageswerten.<br>KH = verfügbare Kohlenhydrate</p>
    </section>
-  </article>`;
+  `;
   this._diaryEntries=new Map(list.entries.map(e=>[e.entry_id,e]));
-  for(const [id,n] of [['prev',-1],['next',1]])this.root.querySelector('#'+id).onclick=()=>{this.date=this.nextDate(this.date,n);this.guard(()=>this.load());};
-  this.root.querySelector('#today').onclick=()=>{this.date=today;this.guard(()=>this.load());};
-  this.root.querySelector('#day').onchange=e=>{this.date=e.target.value;this.guard(()=>this.load());};
   this.root.querySelector('#add').onclick=()=>{this.targetMeal=null;this.view='search';this.guard(()=>this.load());};
   this.root.querySelector('#info').onclick=()=>this.explainDay(dayTotals,macroEnergy,macroTotal);
   this.root.querySelectorAll('.mealToggle').forEach(btn=>btn.onclick=()=>{const key=btn.dataset.key;if(this.expanded.set.has(key))this.expanded.set.delete(key);else this.expanded.set.add(key);this.renderDiary();this.root.querySelector('[data-key="'+key+'"]')?.focus({preventScroll:true});});
@@ -306,12 +294,12 @@ class HANutritionPanel extends HTMLElement{
  }
  async editEntry(entry){const originalTime=entry.occurred_at?this.timeParts(entry.occurred_at).time:'';this.root.innerHTML=`<h2>Eintrag bearbeiten</h2><p>${esc(entry.name)} – gespeicherte Basiswerte bleiben erhalten</p><form><label>Menge (${esc(entry.unit)})<input name="quantity" type="number" min="0.001" step="0.001" required value="${entry.quantity}"></label>${this.mealSelect(entry.meal_type)}<label>Datum<input name="local_date" type="date" value="${esc(entry.local_date)}" required></label><label>Uhrzeit (${esc(this.zone)}; leer = ausdrücklich entfernen)<input name="time" type="time" step="1" value="${esc(originalTime)}"></label><label>Bei doppelter Winterzeit<select name="fold"><option value="">Unverändert / eindeutig</option><option value="earlier">Erstes Auftreten</option><option value="later">Zweites Auftreten</option></select></label><label>Notiz<textarea name="note" maxlength="4000">${esc(entry.note)}</textarea></label><p id="preview"></p><button class="primary">Korrektur speichern</button><button type="button" id="remove" class="danger">Entfernen</button><button type="button" id="cancel">Abbrechen</button></form>`;const form=this.root.querySelector('form');const preview=()=>{const amount=Number(form.elements.quantity.value);this.root.querySelector('#preview').textContent=this.nutrients(Object.fromEntries(metrics.map(k=>[k,{...entry.nutrients[k],value:entry.nutrients[k].basis_value==null?null:entry.nutrients[k].basis_value*amount/entry.basis}])));};form.oninput=preview;preview();form.onsubmit=e=>{e.preventDefault();this.guard(async()=>{const data=Object.fromEntries(new FormData(form));data.quantity=Number(data.quantity);data.occurred_at=data.time?this.localInstant(data.local_date,data.time,entry.occurred_at,data.fold):null;delete data.time;delete data.fold;await this.api('diary/update_entry',{entry_id:entry.entry_id,expected_version:entry.version,changes:data},true);this.date=data.local_date;await this.load();this.message('Korrektur gespeichert.');});};this.root.querySelector('#cancel').onclick=()=>this.guard(()=>this.load());this.root.querySelector('#remove').onclick=()=>this.guard(()=>this.removeEntry(entry));}
  async search(){
-  this.root.innerHTML=`<article class="card catalog-card">
+  this.root.innerHTML=`<div class="catalog">
    <div class="row catalog-head"><h2>${DE[this.view]}</h2><button id="new" class="primary">${icon('plus',16)}Neu anlegen</button></div>
    <label class="search">${icon('search',18)}<input id="query" type="search" aria-label="Lebensmittel suchen" placeholder="Lebensmittel suchen"></label>
    <div class="row catalog-filter"><label class="filter">Ansicht<select id="filter"><option value="all">Alle verfügbaren</option><option value="favorites">Favoriten</option><option value="own">Eigene</option><option value="shared">Freigegebene</option></select></label><p id="count" class="muted"></p></div>
    <div id="results"></div>
-  </article>`;
+  </div>`;
   if(this.view==='own')this.root.querySelector('#filter').value='own';
   const run=async()=>{
    const filter=this.root.querySelector('#filter').value;
