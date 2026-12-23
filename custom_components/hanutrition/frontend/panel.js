@@ -8,7 +8,7 @@ const fmt1=v=>v==null?'–':(v>0&&v<0.05?'<0,1':new Intl.NumberFormat('de-DE',{m
 const fmt0=v=>v==null?'–':new Intl.NumberFormat('de-DE',{maximumFractionDigits:0}).format(v);
 const macroVar=k=>({energy_kcal:'--kcal',protein:'--protein',fat:'--fat',carbohydrate_available:'--carb'})[k]||'--kcal';
 const PATHS={apple:'M12 7c-3-2-9-1-9 5 0 4 3 10 6 10 1.4 0 1.7-.9 3-.9s1.6.9 3 .9c3 0 6-6 6-10 0-6-6-7-9-5Zm0 0c0-3 2-5 5-5 0 3-2 5-5 5Zm0 0c0-2-1.6-4-3-4',calendar:'M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM3 10h18M7 3v4m10-4v4',prev:'m15 6-6 6 6 6',next:'m9 6 6 6-6 6',down:'m6 9 6 6 6-6',plus:'M5 12h14M12 5v14',info:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM12 16v-4h-1m1-4v.2',clock:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM12 6v6l4 2',flame:'M12 2c1 5-5 7-3 11-2 0-3-2-3-3-4 5-1 12 6 12 6 0 9-5 7-11-1 1-1 1-2 1 .5-4-2-8-5-10ZM9 21c-1-3 2-4 3-7 2 2 4 4 3 7',breakfast:'M3 9h14v5a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6V9Zm14 1h2a3 3 0 0 1 0 6h-2M6 3v2m4-2v2m4-2v2',lunch:'M4 3v6a3 3 0 0 0 6 0V3M7 3v18M19 3c-3 2-4 6-4 10h4m0-10v18',dinner:'M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10ZM18 3v5M15.5 5.5h5',edit:'m4 15 12-12q1-1 2 0l3 3q1 1 0 2L9 20l-6 1 1-6ZM14 5l5 5',close:'M6 6l12 12M6 18 18 6',butter:'m2 14 7-5 13 3-7 6-13-4Zm3-2V8l6-4 9 2v6m-15-4 9 2 6-4m-6 4v5',bread:'M5 12C-1 7 6 3 12 3s13 4 7 9v7q0 2-2 2H7q-2 0-2-2v-7Zm4-3 2-2m2 3 2-2m-6 8 2-2',cucumber:'M16 16a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0ZM5 11l7-7a6 6 0 1 1 8 9l-6 7M7 16h.5m4-2v.5m-1 4v.2',cheese:'M3 12 16 4q5 2 5 8H3v8h18v-2a2 2 0 0 1 0-4v-2M8 16h.1m6 1h.1M16 9h.1',ham:'M7 7c5-7 17-3 14 5-2 6-9 10-15 7-4-2-4-8 1-12Zm10 3a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM6 14q0-3 3-5'};
-PATHS.recipe='M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5v15Z';PATHS.search='M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm10 2-4.35-4.35';
+PATHS.recipe='M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5v15Z M8 6h8 M8 10h8';PATHS.search='M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm10 2-4.35-4.35';
 const icon=(name,size=18)=>`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${PATHS[name]||PATHS.apple}"/></svg>`;
 const foodGlyph=name=>({'Butter':'butter','Malzmehl-Kornbrot':'bread','Gurke':'cucumber','Butterkäse 45% i. Tr.':'cheese','Saftschinken':'ham'})[name]||'apple';
 function ring(shares,mini=false){
@@ -169,7 +169,6 @@ class HANutritionPanel extends HTMLElement{
 .diary-card .catalog .blank{padding:18px;text-align:center;color:var(--muted)}
 @media(max-width:564px){.diary-card .catalog h2{font-size:16px}.diary-card .catalog .food{gap:6px}.diary-card .catalog .food strong{font-size:13px}.diary-card .catalog .food .muted{font-size:11px}.diary-card .catalog .iconBtn{width:28px}}
 .diary-card .badge{display:inline-flex;align-items:center;gap:4px;margin-top:4px;background:var(--mint);color:var(--green);border-radius:999px;padding:2px 8px;font-size:12px;font-weight:600}
-.diary-card .recipeRow{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
 .diary-card .comp{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line);flex-wrap:wrap}
 .diary-card .comp label{display:flex;align-items:center;gap:6px;margin:0}
 .diary-card .comp input{width:90px;min-height:36px}
@@ -295,23 +294,36 @@ class HANutritionPanel extends HTMLElement{
  async editEntry(entry){const originalTime=entry.occurred_at?this.timeParts(entry.occurred_at).time:'';this.root.innerHTML=`<h2>Eintrag bearbeiten</h2><p>${esc(entry.name)} – gespeicherte Basiswerte bleiben erhalten</p><form><label>Menge (${esc(entry.unit)})<input name="quantity" type="number" min="0.001" step="0.001" required value="${entry.quantity}"></label>${this.mealSelect(entry.meal_type)}<label>Datum<input name="local_date" type="date" value="${esc(entry.local_date)}" required></label><label>Uhrzeit (${esc(this.zone)}; leer = ausdrücklich entfernen)<input name="time" type="time" step="1" value="${esc(originalTime)}"></label><label>Bei doppelter Winterzeit<select name="fold"><option value="">Unverändert / eindeutig</option><option value="earlier">Erstes Auftreten</option><option value="later">Zweites Auftreten</option></select></label><label>Notiz<textarea name="note" maxlength="4000">${esc(entry.note)}</textarea></label><p id="preview"></p><button class="primary">Korrektur speichern</button><button type="button" id="remove" class="danger">Entfernen</button><button type="button" id="cancel">Abbrechen</button></form>`;const form=this.root.querySelector('form');const preview=()=>{const amount=Number(form.elements.quantity.value);this.root.querySelector('#preview').textContent=this.nutrients(Object.fromEntries(metrics.map(k=>[k,{...entry.nutrients[k],value:entry.nutrients[k].basis_value==null?null:entry.nutrients[k].basis_value*amount/entry.basis}])));};form.oninput=preview;preview();form.onsubmit=e=>{e.preventDefault();this.guard(async()=>{const data=Object.fromEntries(new FormData(form));data.quantity=Number(data.quantity);data.occurred_at=data.time?this.localInstant(data.local_date,data.time,entry.occurred_at,data.fold):null;delete data.time;delete data.fold;await this.api('diary/update_entry',{entry_id:entry.entry_id,expected_version:entry.version,changes:data},true);this.date=data.local_date;await this.load();this.message('Korrektur gespeichert.');});};this.root.querySelector('#cancel').onclick=()=>this.guard(()=>this.load());this.root.querySelector('#remove').onclick=()=>this.guard(()=>this.removeEntry(entry));}
  macroParts(t){const parts=[];for(const [key,label] of [['protein','P'],['fat','F'],['carbohydrate_available','KH']]){if(t?.[key]!=null)parts.push(`${label} ${fmt1(t[key])} g`);}return parts.join(' · ')||'Werte unvollständig';}
  async recipes(){
-  const data=await this.api('recipes/list');const recipes=data.recipes||[];
+  const data=await this.api('recipes/list');const all=data.recipes||[];
   this.root.innerHTML=`<div class="catalog">
    <div class="row catalog-head"><h2>Rezepte</h2><button id="newRecipe" class="primary">${icon('plus',16)}Neues Rezept</button></div>
-   ${recipes.length?`<div id="recipeList">${recipes.map(r=>`<div class="recipeRow" data-id="${esc(r.recipe_id)}">
-     <span class="itemIcon">${icon('recipe',22)}</span>
+   <label class="search">${icon('search',18)}<input id="recipeQuery" type="search" aria-label="Rezepte suchen" placeholder="Rezepte suchen"></label>
+   <p id="recipeCount" class="muted"></p>
+   <div id="recipeResults"></div>
+  </div>`;
+  const render=()=>{
+   const q=(this.root.querySelector('#recipeQuery')?.value||'').trim().toLowerCase();
+   const items=all.filter(r=>!q||r.name.toLowerCase().includes(q));
+   this.root.querySelector('#recipeCount').textContent=`${items.length} ${items.length===1?'Rezept':'Rezepte'}. Bitte eindeutig auswählen.`;
+   const box=this.root.querySelector('#recipeResults');box.replaceChildren();
+   if(!items.length){const p=document.createElement('p');p.className='blank';p.textContent=q?'Kein passendes Rezept gefunden.':'Noch keine Rezepte. Lege dein erstes Rezept an und buche es mit einem Klick ins Tagebuch.';box.append(p);return;}
+   items.forEach(r=>{
+    const row=document.createElement('div');row.className='food';
+    const first=r.components[0];
+    row.innerHTML=`${first?.image_url?`<img class="thumb" src="${esc(first.image_url)}" alt="" loading="lazy">`:`<span class="itemIcon">${icon('recipe',22)}</span>`}
      <div class="foodText"><strong>${esc(r.name)}</strong><span class="qty">${r.servings} ${r.servings===1?'Portion':'Portionen'} · ${r.components.length} ${r.components.length===1?'Komponente':'Komponenten'}</span>
       <div class="muted">${esc(this.macroParts(r.totals_per_serving))} · pro Portion</div></div>
      <div class="energy">${r.totals_per_serving.energy_kcal!=null?fmt1(r.totals_per_serving.energy_kcal)+' kcal':'–'}</div>
      <button class="iconBtn" data-book aria-label="${esc(r.name)} buchen">${icon('plus',20)}</button>
-     <button class="iconBtn" data-edit aria-label="${esc(r.name)} bearbeiten">${icon('edit',17)}</button>
-    </div>`).join('')}</div>`:`<p class="blank">Noch keine Rezepte. Lege dein erstes Rezept an und buche es mit einem Klick ins Tagebuch.</p>`}
-  </div>`;
+     <button class="iconBtn" data-edit aria-label="${esc(r.name)} bearbeiten">${icon('edit',17)}</button>`;
+    box.append(row);
+    row.querySelector('[data-book]').onclick=()=>this.guard(async()=>this.bookRecipe(await this.api('recipes/get',{recipe_id:r.recipe_id})));
+    row.querySelector('[data-edit]').onclick=()=>this.guard(async()=>this.recipeEditor(await this.api('recipes/get',{recipe_id:r.recipe_id})));
+   });
+  };
   this.root.querySelector('#newRecipe').onclick=()=>this.guard(()=>this.recipeEditor(null));
-  this.root.querySelectorAll('.recipeRow').forEach(row=>{const id=row.dataset.id;
-   row.querySelector('[data-book]').onclick=()=>this.guard(async()=>this.bookRecipe(await this.api('recipes/get',{recipe_id:id})));
-   row.querySelector('[data-edit]').onclick=()=>this.guard(async()=>this.recipeEditor(await this.api('recipes/get',{recipe_id:id})));
-  });
+  this.root.querySelector('#recipeQuery').oninput=render;
+  render();
  }
  async recipeEditor(recipe){
   const draft=(recipe?.components||[]).map(c=>({food_id:c.food_id,name:c.name,quantity:String(c.quantity),unit:c.unit,image_url:c.image_url}));
