@@ -71,7 +71,7 @@ class HANutritionPanel extends HTMLElement{
 .diary-card .small{display:none}
 .diary-card .section{border-top:1px solid var(--line);margin-top:17px;padding-top:17px}
 .diary-card .head{display:flex;align-items:center;justify-content:space-between;margin-bottom:13px}
-.diary-card .primary{font-size:13px;padding:0 13px;background:#087957;color:#fff;border-color:#087957;font-weight:650;min-height:36px}
+.diary-card .primary{border:0;border-radius:10px;min-width:0;min-height:36px;padding:0 13px;font-size:13px;font-weight:650;gap:6px;touch-action:manipulation;display:inline-flex;align-items:center;justify-content:center;background:#087957;color:#fff;box-shadow:0 1px 3px #00332526}.diary-card .primary:hover{background:#056749}
 .diary-card .primary:hover{background:#056749}
 .diary-card .meal{background:var(--panel);padding:3px 16px;border-radius:16px;margin-top:10px}
 .diary-card .mealToggle{display:flex;justify-content:space-between;width:100%;gap:8px;min-height:52px;text-align:left;padding:0;border:0;background:none;align-items:center}
@@ -149,7 +149,7 @@ class HANutritionPanel extends HTMLElement{
 
 .diary-card .catalog h2{font-size:17px;letter-spacing:-.35px;line-height:1.3;margin:0}
 .diary-card .catalog .catalog-head{display:flex;align-items:center;justify-content:space-between}
-.diary-card .catalog .primary{font-size:13px;padding:0 13px;background:#087957;color:#fff;border-color:#087957;font-weight:650;min-height:36px}
+.diary-card .catalog .primary{border:0;border-radius:10px;min-width:0;min-height:36px;padding:0 13px;font-size:13px;font-weight:650;gap:6px;touch-action:manipulation;display:inline-flex;align-items:center;justify-content:center;background:#087957;color:#fff;box-shadow:0 1px 3px #00332526}.diary-card .catalog .primary:hover{background:#056749}
 .diary-card .catalog .primary:hover{background:#056749}
 .diary-card .catalog .search{display:flex;flex-direction:row;align-items:center;gap:8px;background:var(--panel);border-radius:11px;padding:0 12px;margin:14px 0;color:var(--muted)}
 .diary-card .catalog .search input{background:none;border:none;color:var(--fg);padding-left:0;min-height:40px}
