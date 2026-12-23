@@ -37,6 +37,9 @@ const assert = require('assert');
   await p.getByRole('button', { name: 'Ins Tagebuch buchen', exact: true }).click();
   await p.getByText('Eintrag gespeichert.', { exact: true }).waitFor();
   const dayEntries = async () => p.evaluate(async (el) => el.api('diary/list', { start_date: '2026-12-19', end_date_exclusive: '2026-12-20', limit: 50 }));
+  // Meals start collapsed; expand before touching entry rows.
+  const expandMeal = async (key) => { const toggle = p.locator(`button[data-key="${key}"]`); if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click(); };
+  await expandMeal('breakfast');
   assert.strictEqual((await dayEntries()).entries.length, 1);
   assert.strictEqual(Math.round((await dayEntries()).entries[0].nutrients.energy_kcal.value), 280);
   await page.screenshot({ path: 'docs/review/p15-desktop-diary.png', fullPage: true });
@@ -50,6 +53,7 @@ const assert = require('assert');
   await page.screenshot({ path: 'docs/review/p15-mobile-diary.png', fullPage: true });
   assert(await p.evaluate(e => e.shadowRoot.querySelector('main').scrollWidth <= 390));
   // Delete is human-confirmed only.
+  await expandMeal('breakfast');
   await p.getByRole('button', { name: 'Mein Proteinquark bearbeiten', exact: true }).click();
   await p.getByRole('button', { name: 'Entfernen', exact: true }).click();
   await p.locator('dialog').getByRole('button', { name: 'Verbindlich entfernen', exact: true }).waitFor();
