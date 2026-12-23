@@ -47,7 +47,7 @@ async def register_api(hass):
                                 # A stored technical/disabled identity must never be rebound.
                                 if c.execute('SELECT 1 FROM identities WHERE actor_id=?',(actor,)).fetchone():return {'error':{'code':'forbidden'}}
                                 subject=db.create_subject.__wrapped__(db)
-                                db.configure_identity.__wrapped__(db,actor,'human',subject,{'diary:read','diary:write','diary:delete','foods:read','foods:write','grants:manage'})
+                                db.configure_identity.__wrapped__(db,actor,'human',subject,{'diary:read','diary:write','diary:delete','foods:read','foods:write','grants:manage','goals:read','goals:write'})
                                 return {'data':{'subject':subject}}
                         result=await rt.worker(create)
                     connection.send_result(msg['id'],result);return

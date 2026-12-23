@@ -10,8 +10,8 @@ from .diary import canonical
 from .persistence import uid
 from .storage import transaction
 
-READS={'foods/capture_lookup':'foods_read','diary/pending_deletions':'diary_delete','foods/search':'foods_read','foods/get':'foods_read','foods/portion_quantity':'foods_read','diary/list':'diary_list','diary/get_entry':'diary_list','diary/day_summary':'diary_list','recipes/list':'foods_read','recipes/get':'foods_read'}
-WRITES={'foods/capture_plan':'foods_read','foods/ensure':'foods_write','foods/add_portion':'foods_write','diary/reject_delete':'diary_delete','foods/create':'foods_write','foods/update':'foods_write','foods/archive':'foods_write','foods/set_image':'foods_write','foods/preferences':'foods_write','diary/create_entry':'log_meal','diary/update_entry':'log_meal','diary/delete_proposal':'diary_delete','diary/confirm_delete':'diary_delete','recipes/create':'foods_write','recipes/update':'foods_write','recipes/delete':'foods_write','recipes/archive':'foods_write','recipes/set_image':'foods_write','recipes/book':'log_meal'}
+READS={'foods/capture_lookup':'foods_read','diary/pending_deletions':'diary_delete','foods/search':'foods_read','foods/get':'foods_read','foods/portion_quantity':'foods_read','diary/list':'diary_list','diary/get_entry':'diary_list','diary/day_summary':'diary_list','recipes/list':'foods_read','recipes/get':'foods_read','goals/get':'goals_read','goals/list':'goals_read'}
+WRITES={'foods/capture_plan':'foods_read','foods/ensure':'foods_write','foods/add_portion':'foods_write','diary/reject_delete':'diary_delete','foods/create':'foods_write','foods/update':'foods_write','foods/archive':'foods_write','foods/set_image':'foods_write','foods/preferences':'foods_write','diary/create_entry':'log_meal','diary/update_entry':'log_meal','diary/delete_proposal':'diary_delete','diary/confirm_delete':'diary_delete','recipes/create':'foods_write','recipes/update':'foods_write','recipes/delete':'foods_write','recipes/archive':'foods_write','recipes/set_image':'foods_write','recipes/book':'log_meal','goals/set':'goals_change'}
 
 
 def wire(value):
@@ -99,7 +99,7 @@ class Application:
                 def work():
                     db=rt.db;c=db.get_connection()
                     def authorized():
-                        if is_system and OPERATIONS[gate] in {'diary:write', 'foods:write'}:
+                        if is_system and OPERATIONS[gate] in {'diary:write', 'foods:write', 'goals:write'}:
                             return Identity('technical', subject, frozenset({OPERATIONS[gate]}), True)
                         identity=db.identity(actor);scope=OPERATIONS[gate]
                         if operation in {'diary/confirm_delete','diary/reject_delete','diary/pending_deletions'} and (not identity or identity.kind!='human'):raise AccessDenied()
@@ -113,6 +113,15 @@ class Application:
                         if operation in {'foods/capture_plan','foods/capture_lookup'}:
                             from .agent_foods import validate_plan
                             validate_plan(args,operation=='foods/capture_lookup');return
+                        if operation.startswith('goals/'):
+                            shapes={
+                                'goals/get':({'local_date'},set()),
+                                'goals/list':(set(),set()),
+                                'goals/set':({'valid_from','values'},{'valid_until','reason'}),
+                            }
+                            required,optional=shapes[operation]
+                            require(required<=set(args) and set(args)<=required|optional)
+                            return
                         if operation.startswith('recipes/'):
                             shapes={
                                 'recipes/list':(set(),{'archived'}),
@@ -169,6 +178,12 @@ class Application:
                             if op=='search':return db.catalog_search(subject,**args)
                             validate_request(op,args)
                             fn=getattr(db,'catalog_'+op)
+                            return fn.__wrapped__(db,subject,**args) if hasattr(fn,'__wrapped__') else fn(subject,**args)
+                        if operation.startswith('goals/'):
+                            op=operation.split('/')[1]
+                            fn=getattr(db,'goal_'+op)
+                            if op=='set':
+                                return fn.__wrapped__(db,subject,actor,**args) if hasattr(fn,'__wrapped__') else fn(subject,actor,**args)
                             return fn.__wrapped__(db,subject,**args) if hasattr(fn,'__wrapped__') else fn(subject,**args)
                         if operation.startswith('recipes/'):
                             op=operation.split('/')[1]

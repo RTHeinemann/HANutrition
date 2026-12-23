@@ -110,6 +110,23 @@ class Repository:
         return Identity(row['kind'],row['subject_id'],scopes,bool(row['enabled']))
 
     @atomic
+    def top_up_auto_trust_scopes(self, actor):
+        """Additive scope top-up for auto-trust-shaped identities only
+        (human, own lane: subject_id == actor_id): new standard scopes
+        (e.g. goals:*) become effective on existing lanes without rebinding
+        or removing anything. Returns True when a top-up was applied."""
+        from .authorization import AUTO_TRUST_HUMAN_SCOPES, OPERATIONS
+        if not actor or not AUTO_TRUST_HUMAN_SCOPES <= frozenset(OPERATIONS.values()):
+            return False
+        c = self.get_connection()
+        existing = c.execute('SELECT kind,subject_id FROM identities WHERE actor_id=?',(actor,)).fetchone()
+        if not existing or existing[0] != 'human' or existing[1] != actor:
+            return False
+        c.executemany('INSERT OR IGNORE INTO identity_scopes VALUES(?,?)',
+                      [(actor, s) for s in sorted(AUTO_TRUST_HUMAN_SCOPES)])
+        return True
+
+    @atomic
     def auto_provision_human(self, actor, name):
         """HAGym-parity auto-trust: bind a calling HA user to their own subject.
 
@@ -121,7 +138,14 @@ class Repository:
         if not actor or not AUTO_TRUST_HUMAN_SCOPES <= frozenset(OPERATIONS.values()):
             raise ValueError('Invalid auto-trust identity')
         c = self.get_connection()
-        if c.execute('SELECT 1 FROM identities WHERE actor_id=?',(actor,)).fetchone():
+        existing = c.execute('SELECT kind,subject_id FROM identities WHERE actor_id=?',(actor,)).fetchone()
+        if existing:
+            # Scope top-up for auto-trust-shaped identities only (human, own
+            # lane): new standard scopes (e.g. goals:*) become effective on
+            # existing lanes without rebinding or removing anything.
+            if existing[0] == 'human' and existing[1] == actor:
+                c.executemany('INSERT OR IGNORE INTO identity_scopes VALUES(?,?)',
+                              [(actor, s) for s in sorted(AUTO_TRUST_HUMAN_SCOPES)])
             return False
         legacy_user_id = c.execute('INSERT INTO users(name) VALUES(?)',(name,)).lastrowid
         c.execute("INSERT INTO subjects(id,ha_user_id,legacy_user_id,status) VALUES(?,?,?,'bound')",

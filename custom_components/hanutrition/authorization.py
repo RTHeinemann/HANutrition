@@ -22,14 +22,16 @@ OPERATIONS = {
     "foods_read":"foods:read", "foods_write":"foods:write", "foods_share":"grants:manage",
     "log_meal": "diary:write", "log_quick": "diary:write",
     "add_food": "foods:write", "diary_list": "diary:read",
-    "goals_change": "goals:write", "diary_delete": "diary:delete",
+    "goals_change": "goals:write", "goals_read": "goals:read", "diary_delete": "diary:delete",
 }
 
 # Scopes granted to a human identity created by HAGym-parity auto-trust.
-# Deliberately identical to the human onboarding set in api.py; goals:write
-# stays ungranted there and here (no v1 operation exposes it).
+# Deliberately identical to the human onboarding set in api.py. Human users
+# may manage their own goals (goals:read/goals:write); technical identities
+# still need explicit grants for goals operations.
 AUTO_TRUST_HUMAN_SCOPES = frozenset({'diary:read', 'diary:write', 'diary:delete',
-                                      'foods:read', 'foods:write', 'grants:manage'})
+                                      'foods:read', 'foods:write', 'grants:manage',
+                                      'goals:read', 'goals:write'})
 
 
 @dataclass(frozen=True)
@@ -108,10 +110,18 @@ class Authorizer:
             # runtime.execute Gate B still requires the subject's user row
             # to exist, so no lane can be created anonymously; reads and
             # deletes stay identity-bound.
-            if self.auto_trust is None or scope not in {"diary:write", "foods:write"}:
+            if self.auto_trust is None or scope not in {"diary:write", "foods:write", "goals:write"}:
                 raise AccessDenied()
             return Identity("technical", subject, frozenset({scope}), True)
         identity = await resolved(self.identities.get(actor))
+        if identity is not None and identity.kind == 'human' and identity.subject == actor and self.auto_trust is not None:
+            # Auto-trust-shaped identity from an earlier provision: refresh
+            # scopes additively so newly added standard scopes (e.g. goals:*)
+            # take effect without a rebind.
+            top_up = getattr(self.identities, 'top_up', None)
+            if top_up is not None:
+                await resolved(top_up(actor))
+                identity = await resolved(self.identities.get(actor))
         if identity is None and self.auto_trust is not None:
             identity = await resolved(self.auto_trust(hass, actor, user))
         if (user is None or not user.is_active or identity is None
@@ -136,6 +146,9 @@ class PersistentIdentities:
 
     async def get(self, actor):
         return await self.runtime.worker(self.runtime.db.identity, actor)
+
+    async def top_up(self, actor):
+        return await self.runtime.worker(self.runtime.db.top_up_auto_trust_scopes, actor)
 
     async def legacy_row(self, subject):
         return await self.runtime.worker(self.runtime.db.subject_row, subject)
