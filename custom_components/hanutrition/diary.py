@@ -60,7 +60,7 @@ class DiaryRepository:
         c=self.get_connection();p=dict(payload);ZoneInfo(timezone_name)
         if operation=='create_entry':
             required={'food_id','food_revision','quantity','unit','local_date','meal_type'}
-            require(required<=set(p) and set(p)<=required|{'occurred_at','note','portion_id','multiplier'})
+            require(required<=set(p) and set(p)<=required|{'occurred_at','note','portion_id','multiplier','recipe'})
             text(p['food_revision']);food=self.catalog_get(subject,p['food_id'],p['food_revision'])
             require(food['basis_status']=='known')
             old=None;entry_id=uid();number=1
@@ -107,6 +107,9 @@ class DiaryRepository:
         if old:c.execute('UPDATE diary_entries SET meal_id=?,current_revision=?,version=? WHERE id=? AND subject_id=?',(meal,number,number,entry_id,subject))
         else:c.execute('INSERT INTO diary_entries(id,subject_id,meal_id) VALUES(?,?,?)',(entry_id,subject,meal))
         metadata=dict(format_version=1,change_reason=operation,previous_meal_id=previous_meal[0] if previous_meal else None,meal_type=p['meal_type'],portion_id=p.get('portion_id'),multiplier=p.get('multiplier'))
+        recipe_marker=p.get('recipe') if operation=='create_entry' else None
+        require(recipe_marker is None or (isinstance(recipe_marker,dict) and set(recipe_marker)<={'id','name'} and isinstance(recipe_marker.get('id'),str) and isinstance(recipe_marker.get('name'),str) and recipe_marker['id'] and recipe_marker['name'] and len(recipe_marker['name'])<=200))
+        if recipe_marker:metadata['recipe']=recipe_marker
         c.execute('''INSERT INTO diary_entry_revisions(id,entry_id,revision,food_revision_id,copied_name,quantity_scaled,basis_scaled,unit,occurred_at,local_date,timezone,time_precision,actor_id,reason,copied_notes) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',(revision_id,entry_id,number,food['revision_id'] if food else old['food_revision'],food['name'] if food else old['name'],amount,base,unit,p.get('occurred_at'),p['local_date'],timezone_name,'instant' if p.get('occurred_at') else 'date_only',actor,canonical(metadata),p.get('note')))
         nutrients=food['nutrients'] if food else {code:{**item,'value':item['basis_value']} for code,item in old['nutrients'].items()}
         for code,item in nutrients.items():

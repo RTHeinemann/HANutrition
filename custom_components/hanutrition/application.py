@@ -10,8 +10,8 @@ from .diary import canonical
 from .persistence import uid
 from .storage import transaction
 
-READS={'foods/capture_lookup':'foods_read','diary/pending_deletions':'diary_delete','foods/search':'foods_read','foods/get':'foods_read','foods/portion_quantity':'foods_read','diary/list':'diary_list','diary/get_entry':'diary_list','diary/day_summary':'diary_list'}
-WRITES={'foods/capture_plan':'foods_read','foods/ensure':'foods_write','foods/add_portion':'foods_write','diary/reject_delete':'diary_delete','foods/create':'foods_write','foods/update':'foods_write','foods/preferences':'foods_write','diary/create_entry':'log_meal','diary/update_entry':'log_meal','diary/delete_proposal':'diary_delete','diary/confirm_delete':'diary_delete'}
+READS={'foods/capture_lookup':'foods_read','diary/pending_deletions':'diary_delete','foods/search':'foods_read','foods/get':'foods_read','foods/portion_quantity':'foods_read','diary/list':'diary_list','diary/get_entry':'diary_list','diary/day_summary':'diary_list','recipes/list':'foods_read','recipes/get':'foods_read'}
+WRITES={'foods/capture_plan':'foods_read','foods/ensure':'foods_write','foods/add_portion':'foods_write','diary/reject_delete':'diary_delete','foods/create':'foods_write','foods/update':'foods_write','foods/preferences':'foods_write','diary/create_entry':'log_meal','diary/update_entry':'log_meal','diary/delete_proposal':'diary_delete','diary/confirm_delete':'diary_delete','recipes/create':'foods_write','recipes/update':'foods_write','recipes/delete':'foods_write','recipes/book':'log_meal'}
 
 
 def wire(value):
@@ -113,6 +113,18 @@ class Application:
                         if operation in {'foods/capture_plan','foods/capture_lookup'}:
                             from .agent_foods import validate_plan
                             validate_plan(args,operation=='foods/capture_lookup');return
+                        if operation.startswith('recipes/'):
+                            shapes={
+                                'recipes/list':(set(),set()),
+                                'recipes/get':({'recipe_id'},set()),
+                                'recipes/create':({'name','servings','components'},set()),
+                                'recipes/update':({'recipe_id','name','servings','components'},set()),
+                                'recipes/delete':({'recipe_id'},set()),
+                                'recipes/book':({'recipe_id','local_date','meal_type'},{'multiplier','occurred_at','note'}),
+                            }
+                            required,optional=shapes[operation]
+                            require(required<=set(args) and set(args)<=required|optional)
+                            return
                         if operation.startswith('foods/'):
                             op=operation.split('/')[1];args=dict(args)
                             require(not ('food_id' in args and 'food' in args))
@@ -155,6 +167,13 @@ class Application:
                             if op=='search':return db.catalog_search(subject,**args)
                             validate_request(op,args)
                             fn=getattr(db,'catalog_'+op)
+                            return fn.__wrapped__(db,subject,**args) if hasattr(fn,'__wrapped__') else fn(subject,**args)
+                        if operation.startswith('recipes/'):
+                            op=operation.split('/')[1]
+                            fn=getattr(db,'recipe_'+op)
+                            if op=='book':
+                                call_kwargs=dict(subject=subject,actor=actor,recipe_id=args['recipe_id'],local_date=args['local_date'],meal_type=args['meal_type'],timezone_name=hass.config.time_zone,multiplier=args.get('multiplier',1),occurred_at=args.get('occurred_at'),note=args.get('note'))
+                                return fn.__wrapped__(db,**call_kwargs) if hasattr(fn,'__wrapped__') else fn(**call_kwargs)
                             return fn.__wrapped__(db,subject,**args) if hasattr(fn,'__wrapped__') else fn(subject,**args)
                         op=operation.split('/')[1]
                         if op in {'create_entry','update_entry'}:return db.diary_write(subject,actor,op,args,hass.config.time_zone)

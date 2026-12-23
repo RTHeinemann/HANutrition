@@ -10,6 +10,7 @@ from .storage import atomic, transaction, inspect_version, VERSION
 from .persistence import Repository, install, scaled
 from .catalog import CatalogRepository
 from .diary import DiaryRepository
+from .recipes import RecipeRepository
 from . import migration
 from .integrity import protections, validate_dates, validate_structure
 from pathlib import Path
@@ -75,7 +76,7 @@ FOOD_DATABASE: Dict[str, Dict[str, Any]] = {
 }
 
 
-class NutritionDatabase(DiaryRepository, CatalogRepository, Repository):
+class NutritionDatabase(DiaryRepository, CatalogRepository, RecipeRepository, Repository):
     """SQLite database for nutrition tracking."""
     
     def __init__(self, db_path: str, db_dir: str):
@@ -140,8 +141,12 @@ class NutritionDatabase(DiaryRepository, CatalogRepository, Repository):
         self._catalog_indexes()
 
     def _catalog_indexes(self):
-        # Optional non-unique accelerators only: no changed logical schema,
-        # constraints or version contract. Admission always precedes DDL.
+        # Recipes are additive side tables (no version contract), like
+        # food_images: create idempotently so DBs opened by pre-recipe code
+        # also get them. Diary recipe markers likewise via PRAGMA-guarded ALTER.
+        self._conn.execute('CREATE TABLE IF NOT EXISTS recipes(id TEXT PRIMARY KEY, subject_id TEXT NOT NULL REFERENCES subjects(id), name TEXT NOT NULL, servings INTEGER NOT NULL CHECK(servings BETWEEN 1 AND 20), created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)')
+        self._conn.execute('CREATE TABLE IF NOT EXISTS recipe_components(id TEXT PRIMARY KEY, recipe_id TEXT NOT NULL REFERENCES recipes(id), food_revision_id TEXT NOT NULL REFERENCES food_revisions(id), quantity_scaled INTEGER NOT NULL CHECK(quantity_scaled>0 AND quantity_scaled<=1000000000), unit TEXT NOT NULL, position INTEGER NOT NULL DEFAULT 0)')
+        self._conn.execute('CREATE INDEX IF NOT EXISTS recipe_components_recipe ON recipe_components(recipe_id, position)')
         # food_images is an additive side table (no version contract): create
         # it idempotently so DBs opened by pre-image code also get it.
         self._conn.execute('CREATE TABLE IF NOT EXISTS food_images(revision_id TEXT PRIMARY KEY REFERENCES food_revisions(id), image_url TEXT NOT NULL)')
