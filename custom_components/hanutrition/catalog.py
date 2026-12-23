@@ -156,6 +156,11 @@ class CatalogRepository:
         if detail and header['visibility']!='public_import': data['origin']={k:detail[k] for k in ('origin_food_id','origin_revision_id')}
         pref=c.execute('SELECT * FROM food_preferences WHERE subject_id=? AND food_id=?',(subject,food)).fetchone()
         data['personal']=dict(favorite=bool(pref['favorite']) if pref else False,aliases=json.loads(pref['aliases_json']) if pref else [],portions=self._personal_portions(pref,r['id']) if pref else [])
+        # Usage = any diary revision or recipe component pinning a revision of
+        # this food. Used foods must be archived, never hard-deleted.
+        data['used']=bool(c.execute('''SELECT 1 FROM diary_entry_revisions WHERE food_revision_id IN
+            (SELECT id FROM food_revisions WHERE food_id=?) UNION ALL SELECT 1 FROM recipe_components WHERE food_revision_id IN
+            (SELECT id FROM food_revisions WHERE food_id=?) LIMIT 1''',(food,food)).fetchone())
         return data
 
     def catalog_set_image(self, subject, food, data_base64, mime_type):
@@ -360,8 +365,8 @@ class CatalogRepository:
                 return {'quantity':quantity,'unit':portion['unit'],'food_revision_id':revision}
         raise CatalogError('not_found')
 
-    def catalog_search(self, subject, query='', *, limit=50, favorites=False, offset=0):
-        validate_request('search',dict(query=query,limit=limit,favorites=favorites,offset=offset))
+    def catalog_search(self, subject, query='', *, limit=50, favorites=False, offset=0, archived=False):
+        validate_request('search',dict(query=query,limit=limit,favorites=favorites,offset=offset,archived=archived))
         c=self.get_connection()
         q=fold(query)
         def rank(food,barcode,name,brand,aliases):
@@ -377,7 +382,7 @@ class CatalogRepository:
         # after an explicit selection, never N+1 for the entire catalog.
         rows=c.execute("""WITH visible AS NOT MATERIALIZED (
           SELECT f.id food_id,r.id revision_id,r.revision,r.name,r.brand,r.barcode,fi.image_url,
-                 f.visibility,f.owner_subject_id,coalesce(p.favorite,0) favorite,
+                 f.visibility,f.owner_subject_id,f.deleted_at IS NOT NULL archived,coalesce(p.favorite,0) favorite,
                  p.aliases_json,r.basis_scaled,r.basis_unit,
                  (SELECT fn.value_scaled FROM food_nutrients fn WHERE fn.food_revision_id=r.id AND fn.code='energy_kcal') energy_scaled,
                  (SELECT fn.value_scaled FROM food_nutrients fn WHERE fn.food_revision_id=r.id AND fn.code='protein') protein_scaled,
@@ -386,7 +391,8 @@ class CatalogRepository:
           FROM foods f JOIN food_revisions r ON r.food_id=f.id AND r.revision=f.current_revision
           LEFT JOIN food_images fi ON fi.revision_id=r.id
           LEFT JOIN food_preferences p ON p.food_id=f.id AND p.subject_id=:subject
-          WHERE f.deleted_at IS NULL
+          WHERE (CASE WHEN :archived THEN f.deleted_at IS NOT NULL ELSE f.deleted_at IS NULL END)
+          AND (:archived=0 OR f.owner_subject_id=:subject)
           AND EXISTS(SELECT 1 FROM subjects WHERE id=:subject AND status='bound')
           AND (f.owner_subject_id=:subject OR f.visibility='public_import' OR
                (f.visibility='shared' AND EXISTS(SELECT 1 FROM food_shares WHERE food_id=f.id AND subject_id=:subject)))
@@ -397,10 +403,11 @@ class CatalogRepository:
           FROM visible WHERE food_id!=:query AND (:query='' OR barcode IS NULL OR barcode!=:query))
           SELECT *,count(*) OVER() total FROM candidates WHERE rank<4
           ORDER BY rank,hn_fold(name),food_id LIMIT :limit OFFSET :offset""",
-          dict(subject=subject,query=query,favorites=int(favorites),limit=limit,offset=offset)).fetchall()
+          dict(subject=subject,query=query,favorites=int(favorites),limit=limit,offset=offset,archived=bool(archived))).fetchall()
         result=[]
         for row in rows:
             item={k:row[k] for k in ('food_id','revision_id','revision','name','brand','barcode','image_url','visibility')}
+            item['archived']=bool(row['archived'])
             item['personal']={'favorite':bool(row['favorite'])}
             if row['visibility']!='public_import':item['owner']={'subject_id':row['owner_subject_id'],'is_self':row['owner_subject_id']==subject}
             basis=row['basis_scaled']

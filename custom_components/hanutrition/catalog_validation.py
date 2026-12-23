@@ -77,7 +77,7 @@ SHAPES={
  'ensure':({'name','nutrients'},{'basis','unit','portions','metadata','category','provenance','rejected_candidates','variant','search_queries','selection'}),
  'add_portion':({'food','portion'},set()),
  'get':({'food'},{'revision','archived'}),
- 'search':(set(),{'query','limit','favorites','offset'}),
+ 'search':(set(),{'query','limit','favorites','offset','archived'}),
  'create':({'name','nutrients'},{'basis','unit','portions','metadata','category','provenance'}),
  'update':({'food','expected_version'},{'name','nutrients','basis','unit','portions','metadata','category'}),
  'archive':({'food','expected_version'},{'archived'}),

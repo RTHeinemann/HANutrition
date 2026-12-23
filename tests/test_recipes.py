@@ -113,3 +113,37 @@ def test_recipe_set_image_roundtrip_and_validation(db, tmp_path):
     other=db.create_subject()
     with pytest.raises(Exception):
         db.recipe_set_image(other, recipe['recipe_id'], payload, 'image/png')
+
+
+def test_recipe_archive_hides_from_list_and_unarchive_restores(db):
+    s=owner(db)
+    brot,_=make_food(db, s, 'Brot', {'energy_kcal':241,'protein':7.7})
+    recipe=db.recipe_create(s, 'Teller', 1, [{'food_id': brot, 'quantity': 50}])
+    assert db.recipe_archive(s, recipe['recipe_id'])=={'recipe_id': recipe['recipe_id'], 'archived': True}
+    # Idempotent: archiving twice is a no-op, not an error.
+    assert db.recipe_archive(s, recipe['recipe_id'])=={'recipe_id': recipe['recipe_id'], 'archived': True}
+    assert db.recipe_list(s)['recipes']==[]
+    assert db.recipe_list(s, archived=True)['recipes'][0]['archived'] is True
+    with pytest.raises(ValueError, match='not_found'):
+        db.recipe_get(s, recipe['recipe_id'])
+    assert db.recipe_get(s, recipe['recipe_id'], archived=True)['name']=='Teller'
+    with pytest.raises(ValueError, match='not_found'):
+        db.recipe_update(s, recipe['recipe_id'], 'Neu', 1, [{'food_id': brot, 'quantity': 50}])
+    assert db.recipe_archive(s, recipe['recipe_id'], archived=False)=={'recipe_id': recipe['recipe_id'], 'archived': False}
+    assert [r['name'] for r in db.recipe_list(s)['recipes']]==['Teller']
+
+
+def test_recipe_delete_refused_when_booked_allowed_when_unused(db):
+    s=owner(db)
+    brot,_=make_food(db, s, 'Brot', {'energy_kcal':241,'protein':7.7})
+    booked=db.recipe_create(s, 'Gebucht', 1, [{'food_id': brot, 'quantity': 50}])
+    db.recipe_book(s, 'alice', booked['recipe_id'], '2026-12-23', 'breakfast', 'Europe/Berlin')
+    assert db.recipe_get(s, booked['recipe_id'])['used']>=1
+    with pytest.raises(ValueError, match='in_use'):
+        db.recipe_delete(s, booked['recipe_id'])
+    # Archiving a booked recipe is the way out and keeps the definition.
+    db.recipe_archive(s, booked['recipe_id'])
+    assert db.recipe_get(s, booked['recipe_id'], archived=True)['used']>=1
+    unused=db.recipe_create(s, 'Ungenutzt', 1, [{'food_id': brot, 'quantity': 50}])
+    assert db.recipe_get(s, unused['recipe_id'])['used']==0
+    assert db.recipe_delete(s, unused['recipe_id'])=={'deleted': True, 'recipe_id': unused['recipe_id']}

@@ -292,3 +292,19 @@ def test_search_preview_normalized_per_100g(db):
     f2, _ = db.catalog_create(s, 'Leere Basis', {})
     preview2 = db.catalog_search(s, 'Leere Basis')['candidates'][0]['preview']
     assert preview2 == {'unit': 'g', 'energy_kcal': None, 'protein': None, 'fat': None, 'carbohydrate_available': None}
+
+
+
+def test_catalog_used_flag_and_archive_hides_from_search(db):
+    s=owner(db)
+    f,r=db.catalog_create(s,'InRezept',{'protein':n(5)},basis=100,unit='g')
+    assert db.catalog_get(s,f)['used'] is False
+    db.recipe_create(s,'MitRezept',1,[{'food_id':f,'quantity':50}])
+    assert db.catalog_get(s,f)['used'] is True
+    # Archive hides from search but keeps the revision history intact.
+    db.catalog_archive(s,f,1)
+    assert db.catalog_search(s,'InRezept')['count']==0
+    assert db.catalog_search(s,'InRezept',archived=True)['count']==1
+    assert db.catalog_get(s,f,archived=True)['archived'] is True
+    db.catalog_archive(s,f,2,False)
+    assert db.catalog_search(s,'InRezept')['count']==1

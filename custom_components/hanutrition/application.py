@@ -11,7 +11,7 @@ from .persistence import uid
 from .storage import transaction
 
 READS={'foods/capture_lookup':'foods_read','diary/pending_deletions':'diary_delete','foods/search':'foods_read','foods/get':'foods_read','foods/portion_quantity':'foods_read','diary/list':'diary_list','diary/get_entry':'diary_list','diary/day_summary':'diary_list','recipes/list':'foods_read','recipes/get':'foods_read'}
-WRITES={'foods/capture_plan':'foods_read','foods/ensure':'foods_write','foods/add_portion':'foods_write','diary/reject_delete':'diary_delete','foods/create':'foods_write','foods/update':'foods_write','foods/set_image':'foods_write','foods/preferences':'foods_write','diary/create_entry':'log_meal','diary/update_entry':'log_meal','diary/delete_proposal':'diary_delete','diary/confirm_delete':'diary_delete','recipes/create':'foods_write','recipes/update':'foods_write','recipes/delete':'foods_write','recipes/set_image':'foods_write','recipes/book':'log_meal'}
+WRITES={'foods/capture_plan':'foods_read','foods/ensure':'foods_write','foods/add_portion':'foods_write','diary/reject_delete':'diary_delete','foods/create':'foods_write','foods/update':'foods_write','foods/archive':'foods_write','foods/set_image':'foods_write','foods/preferences':'foods_write','diary/create_entry':'log_meal','diary/update_entry':'log_meal','diary/delete_proposal':'diary_delete','diary/confirm_delete':'diary_delete','recipes/create':'foods_write','recipes/update':'foods_write','recipes/delete':'foods_write','recipes/archive':'foods_write','recipes/set_image':'foods_write','recipes/book':'log_meal'}
 
 
 def wire(value):
@@ -115,11 +115,12 @@ class Application:
                             validate_plan(args,operation=='foods/capture_lookup');return
                         if operation.startswith('recipes/'):
                             shapes={
-                                'recipes/list':(set(),set()),
-                                'recipes/get':({'recipe_id'},set()),
+                                'recipes/list':(set(),{'archived'}),
+                                'recipes/get':({'recipe_id'},{'archived'}),
                                 'recipes/create':({'name','servings','components'},set()),
                                 'recipes/update':({'recipe_id','name','servings','components'},set()),
                                 'recipes/delete':({'recipe_id'},set()),
+                                'recipes/archive':({'recipe_id'},{'archived'}),
                                 'recipes/set_image':({'recipe_id','data_base64','mime_type'},set()),
                                 'recipes/book':({'recipe_id','local_date','meal_type'},{'multiplier','occurred_at','note'}),
                             }
@@ -247,5 +248,5 @@ class Application:
                 return dict(api_version='1',request_id=request_id,error={'code':'forbidden'})
             except (CatalogError,ValueError) as error:
                 # Shape errors only; unknown programming exceptions stay visible.
-                codes={'validation_error','not_found','conflict','confirmation_expired','forbidden','stale_cursor','unavailable'}
+                codes={'validation_error','not_found','conflict','confirmation_expired','forbidden','stale_cursor','unavailable','in_use'}
                 return dict(api_version='1',request_id=request_id,error={'code':str(error) if str(error) in codes else 'validation_error'})

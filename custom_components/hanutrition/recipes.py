@@ -6,7 +6,7 @@ one diary entry per component, each marked with a recipe snapshot
 (recipe_id + recipe_name) so the badge survives recipe edits/deletes.
 """
 from decimal import Decimal
-from .catalog_validation import CatalogError, require, text, numeric
+from .catalog_validation import CatalogError, require, text, numeric, boolean
 from .persistence import uid
 from .storage import atomic
 
@@ -53,11 +53,23 @@ class RecipeRepository:
             view[code] = scaled(code)
         return view
 
-    def recipe_get(self, subject, recipe_id):
+    def _recipe_row(self, subject, recipe_id, archived=False):
         text(recipe_id)
         c = self.get_connection()
         row = c.execute('SELECT * FROM recipes WHERE id=? AND subject_id=?', (recipe_id, subject)).fetchone()
-        if not row: raise CatalogError('not_found')
+        if not row or (row['deleted_at'] and not archived): raise CatalogError('not_found')
+        return row
+
+    def _recipe_used_count(self, subject, recipe_id):
+        # Booking snapshots the recipe marker in the diary reason JSON
+        # (canonical separators, sorted keys): '"recipe":{"id":"<id>"...'
+        return self.get_connection().execute('''SELECT count(*) FROM diary_entry_revisions r
+            JOIN diary_entries e ON e.id=r.entry_id WHERE e.subject_id=? AND r.reason LIKE ?''',
+            (subject, '%"recipe":{"id":"' + recipe_id + '"%')).fetchone()[0]
+
+    def recipe_get(self, subject, recipe_id, archived=False):
+        row = self._recipe_row(subject, recipe_id, archived)
+        c = self.get_connection()
         components = []
         totals = {code: None for code in METRICS}
         for comp in c.execute('''SELECT rc.*, fr.food_id, fr.name, fr.basis_scaled, fr.basis_unit, fi.image_url
@@ -73,15 +85,19 @@ class RecipeRepository:
         image_row=c.execute('SELECT image_url FROM recipe_images WHERE recipe_id=?',(recipe_id,)).fetchone()
         return dict(
             recipe_id=row['id'], name=row['name'], servings=row['servings'], image_url=image_row['image_url'] if image_row else None,
+            archived=row['deleted_at'] is not None, used=self._recipe_used_count(subject, recipe_id),
             components=components,
             totals=totals,
             totals_per_serving={code: (value / row['servings'] if value is not None else None) for code, value in totals.items()},
             created_at=row['created_at'], updated_at=row['updated_at'],
         )
 
-    def recipe_list(self, subject):
-        rows = self.get_connection().execute('SELECT id FROM recipes WHERE subject_id=? ORDER BY name', (subject,)).fetchall()
-        return dict(recipes=[self.recipe_get(subject, row[0]) for row in rows])
+    def recipe_list(self, subject, archived=False):
+        boolean(archived)
+        rows = self.get_connection().execute(
+            'SELECT id FROM recipes WHERE subject_id=? AND (? OR deleted_at IS NULL) ORDER BY name',
+            (subject, bool(archived))).fetchall()
+        return dict(recipes=[self.recipe_get(subject, row[0], archived=True) for row in rows])
 
     @atomic
     def recipe_create(self, subject, name, servings, components):
@@ -101,8 +117,7 @@ class RecipeRepository:
         text(recipe_id); text(name); require(bool(name.strip()) and len(name) <= 200)
         require(type(servings) is int and 1 <= servings <= 20)
         c = self.get_connection()
-        if not c.execute('SELECT 1 FROM recipes WHERE id=? AND subject_id=?', (recipe_id, subject)).fetchone():
-            raise CatalogError('not_found')
+        self._recipe_row(subject, recipe_id)
         resolved = self._resolve_components(subject, components)
         c.execute('UPDATE recipes SET name=?, servings=?, updated_at=CURRENT_TIMESTAMP WHERE id=? AND subject_id=?',
                   (name.strip(), servings, recipe_id, subject))
@@ -122,7 +137,7 @@ class RecipeRepository:
         except Exception: raise CatalogError('validation_error')
         require(0 < len(data) <= 2 * 1024 * 1024)
         c=self.get_connection()
-        if not c.execute('SELECT 1 FROM recipes WHERE id=? AND subject_id=?',(recipe_id, subject)).fetchone(): raise CatalogError('not_found')
+        self._recipe_row(subject, recipe_id)
         directory=Path(self.db_dir) / 'recipe-images'
         directory.mkdir(parents=True, exist_ok=True)
         target=directory / f'{recipe_id}.{ext}'
@@ -136,13 +151,27 @@ class RecipeRepository:
 
     @atomic
     def recipe_delete(self, subject, recipe_id):
-        text(recipe_id)
+        # Hard delete only when never booked. Booked recipes keep their
+        # diary history and must be archived instead.
+        self._recipe_row(subject, recipe_id, archived=True)
+        if self._recipe_used_count(subject, recipe_id): raise CatalogError('in_use')
         c = self.get_connection()
-        if not c.execute('SELECT 1 FROM recipes WHERE id=? AND subject_id=?', (recipe_id, subject)).fetchone():
-            raise CatalogError('not_found')
         c.execute('DELETE FROM recipe_components WHERE recipe_id=?', (recipe_id,))
+        c.execute('DELETE FROM recipe_images WHERE recipe_id=?', (recipe_id,))
         c.execute('DELETE FROM recipes WHERE id=? AND subject_id=?', (recipe_id, subject))
         return dict(deleted=True, recipe_id=recipe_id)
+
+    @atomic
+    def recipe_archive(self, subject, recipe_id, archived=True):
+        boolean(archived)
+        row = self._recipe_row(subject, recipe_id, archived=True)
+        if bool(row['deleted_at']) == bool(archived):
+            return dict(recipe_id=recipe_id, archived=bool(archived))
+        from datetime import datetime, timezone
+        self.get_connection().execute(
+            'UPDATE recipes SET deleted_at=? WHERE id=? AND subject_id=?',
+            (datetime.now(timezone.utc).isoformat() if archived else None, recipe_id, subject))
+        return dict(recipe_id=recipe_id, archived=bool(archived))
 
     @atomic
     def recipe_book(self, subject, actor, recipe_id, local_date, meal_type, timezone_name, *, multiplier=1, occurred_at=None, note=None):

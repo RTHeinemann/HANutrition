@@ -65,7 +65,10 @@ def test_f32_compatible_personal_portion_and_multiplier(modules, tmp_path, multi
         assert (entry['quantity'], entry['multiplier']) == (expected, multiplier)
         assert entry['portion_id'] == food['personal']['portions'][0]['id']
         assert entry['nutrients']['energy_kcal']['value'] == expected * 2.5
-        assert await rt.worker(lambda: rt.db.catalog_get(subject, food['food_id'])) == food
+        fresh=await rt.worker(lambda: rt.db.catalog_get(subject, food['food_id']))
+        # Booking flips the derived 'used' flag; everything else is snapshot-identical.
+        assert fresh.pop('used') is True and food.pop('used') is False
+        assert fresh == food
     run_case(modules, tmp_path, check)
 
 
