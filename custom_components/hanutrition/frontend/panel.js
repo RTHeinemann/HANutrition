@@ -157,6 +157,8 @@ class HANutritionPanel extends HTMLElement{
 .diary-card .catalog .catalog-filter{display:flex;align-items:center;gap:12px;margin:0 0 10px}
 .diary-card .catalog .filter{display:flex;flex-direction:row;align-items:center;gap:8px;margin:0;font-size:13px;font-weight:550}
 .diary-card .catalog .filter select{width:auto;min-height:36px;padding:0 10px}
+.diary-card .catalog .filter input[type=checkbox]{width:18px;height:18px;flex:0 0 auto;margin:0;accent-color:var(--green);cursor:pointer}
+.diary-card .catalog .filter:has(input[type=checkbox]){white-space:nowrap}
 .diary-card .catalog .food{display:flex;align-items:center;padding:10px 0;border-top:1px solid var(--line);gap:10px}
 .diary-card .catalog .food:first-child{border-top:0}
 .diary-card .catalog .food .foodText{flex:1;min-width:0;overflow-wrap:anywhere}
