@@ -271,3 +271,72 @@ def test_capabilities_provisions_on_first_contact(modules, tmp_path):
         finally:
             await rt.close()
     asyncio.run(run())
+
+def test_system_context_writes_with_explicit_subject(modules, tmp_path):
+    """ha-mcp/automations call services with context.user_id=None (system
+    context). HAGym parity: write operations with an explicit subject work
+    against an already-provisioned lane, without creating any identity."""
+    async def run():
+        rt = modules.runtime.Runtime(str(tmp_path / 'sys.db'), str(tmp_path))
+        await rt.open()
+        users = {'u1': NS(is_active=True, groups=[], name='User One')}
+        hass = make_hass(users)
+        hass.data = {'hanutrition': {'runtime': rt}}
+        try:
+            # Lane exists (human first contact).
+            await modules.services._handle_log_meal(hass, call_for('u1', MEAL))
+            # System call writes into the explicit subject.
+            await modules.services._handle_log_meal(hass, call_for(None, {**MEAL, 'food_name': 'brot'}))
+            await modules.services._handle_add_food(
+                hass, call_for(None, {'subject': 'u1', 'food_name': 'Systembrot',
+                                      'calories': 10, 'protein': 1, 'carbs': 2, 'fat': 0}))
+            assert (await fetchall(rt, "SELECT COUNT(*) FROM food_entries"))[0][0] == 2
+            assert await fetchall(rt, "SELECT calories FROM food_db WHERE name='systembrot'") == [(10.0,)]
+            # No identity/lane was created for the system caller.
+            assert await audit_count(rt) == 1
+            assert await identities_of(rt, 'u1') == [('u1', 'human', 'u1', 1)]
+        finally:
+            await rt.close()
+    asyncio.run(run())
+
+
+def test_system_context_unknown_subject_and_reads_denied(modules, tmp_path):
+    async def run():
+        rt = modules.runtime.Runtime(str(tmp_path / 'sysdeny.db'), str(tmp_path))
+        await rt.open()
+        hass = make_hass({})
+        hass.data = {'hanutrition': {'runtime': rt}}
+        try:
+            # Unknown subject: Gate B requires the user row to exist.
+            with pytest.raises(modules.authorization.AccessDenied):
+                await modules.services._handle_log_meal(hass, call_for(None, {**MEAL, 'subject': 'nope'}))
+            # Reads stay identity-bound for system calls.
+            result = await rt.application.execute(hass, NS(user_id=None), 'u1', 'diary/list')
+            assert result['error']['code'] == 'forbidden'
+        finally:
+            await rt.close()
+    asyncio.run(run())
+
+
+def test_system_context_denied_without_auto_trust(modules, tmp_path):
+    async def run():
+        rt = modules.runtime.Runtime(str(tmp_path / 'sysstrict.db'), str(tmp_path))
+        await rt.open()
+        users = {'u1': NS(is_active=True, groups=[], name='User One')}
+        hass = make_hass(users)
+        hass.data = {'hanutrition': {'runtime': rt}}
+        try:
+            # Lane exists, but a strict Authorizer (no auto-trust) also
+            # denies system-context calls.
+            await modules.services._handle_log_meal(hass, call_for('u1', MEAL))
+            rt.authorizer = modules.authorization.Authorizer(
+                modules.authorization.MemoryIdentities(), modules.authorization.MemoryGrants())
+            with pytest.raises(modules.authorization.AccessDenied):
+                await modules.services._handle_log_meal(hass, call_for(None, MEAL))
+            with pytest.raises(modules.authorization.AccessDenied):
+                await modules.services._handle_add_food(
+                    hass, call_for(None, {'subject': 'u1', 'food_name': 'X',
+                                          'calories': 1, 'protein': 1, 'carbs': 1, 'fat': 1}))
+        finally:
+            await rt.close()
+    asyncio.run(run())

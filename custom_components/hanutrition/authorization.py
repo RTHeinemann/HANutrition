@@ -94,8 +94,20 @@ class Authorizer:
 
     async def authorize(self, hass, actor, subject, operation):
         scope = OPERATIONS.get(operation)
-        if not actor or not isinstance(subject, str) or not subject or not scope:
+        if not isinstance(subject, str) or not subject or not scope:
             raise AccessDenied()
+        if not actor:
+            # System context: ha-mcp and automations call services without a
+            # user context (context.user_id is None), unlike HAGym's
+            # save_set, which never inspects the caller. HAGym parity: a
+            # system call may act on an explicit subject for write
+            # operations only, and only when auto-trust is enabled.
+            # runtime.execute Gate B still requires the subject's user row
+            # to exist, so no lane can be created anonymously; reads and
+            # deletes stay identity-bound.
+            if self.auto_trust is None or scope not in {"diary:write", "foods:write"}:
+                raise AccessDenied()
+            return Identity("technical", subject, frozenset({scope}), True)
         user = await hass.auth.async_get_user(actor)
         identity = await resolved(self.identities.get(actor))
         if identity is None and self.auto_trust is not None:
