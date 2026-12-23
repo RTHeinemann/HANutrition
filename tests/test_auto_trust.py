@@ -272,6 +272,27 @@ def test_capabilities_provisions_on_first_contact(modules, tmp_path):
             await rt.close()
     asyncio.run(run())
 
+def test_capabilities_system_generated_actor_metadata_only(modules, tmp_path):
+    """LIVE: ha-mcp's system-generated machine account gets the same
+    metadata-only capabilities response as the None context, and no
+    identity or lane is created for it."""
+    async def run():
+        rt = modules.runtime.Runtime(str(tmp_path / 'caps_sysgen.db'), str(tmp_path))
+        await rt.open()
+        users = {'mcp1': NS(is_active=True, groups=[], name='ha-mcp', system_generated=True)}
+        hass = make_hass(users)
+        try:
+            result = await rt.application.execute(hass, NS(user_id='mcp1'), None, 'capabilities')
+            assert 'data' in result, result
+            assert set(result['data']) == {'supported_operations'}
+            assert 'subject' not in result['data'] and 'scopes' not in result['data']
+            assert await identities_of(rt, 'mcp1') == []
+            assert await lane(rt, 'mcp1') == []
+        finally:
+            await rt.close()
+    asyncio.run(run())
+
+
 def test_system_context_writes_with_explicit_subject(modules, tmp_path):
     """ha-mcp/automations call services with context.user_id=None (system
     context). HAGym parity: write operations with an explicit subject work

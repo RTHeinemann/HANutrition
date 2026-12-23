@@ -46,13 +46,14 @@ class Application:
                 require(isinstance(operation,str) and operation in READS.keys()|WRITES.keys()|{'capabilities'})
                 if operation=='capabilities':
                     require(not payload)
-                    if actor is None:
-                        # System context (ha-mcp/automations): metadata only,
-                        # no subject, scopes or private payloads.
+                    user=await hass.auth.async_get_user(actor) if actor else None
+                    if actor is None or (user is not None and getattr(user, 'system_generated', False)):
+                        # System context (ha-mcp/automations, or ha-mcp's
+                        # system-generated machine account on LIVE): metadata
+                        # only, no subject, scopes or private payloads.
                         data=dict(supported_operations=sorted(READS.keys()|WRITES.keys()))
                         return dict(api_version='1',request_id=request_id,calculation_version='1',data_revision=hashlib.sha256(canonical(data).encode()).hexdigest(),data=data)
                     identity=await rt.trust_identity(hass,actor)
-                    user=await hass.auth.async_get_user(actor) if actor else None
                     if not user or not user.is_active or not identity or not identity.enabled:raise AccessDenied()
                     target=subject or identity.subject
                     effective=set()
