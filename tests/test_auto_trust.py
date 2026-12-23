@@ -318,6 +318,54 @@ def test_system_context_unknown_subject_and_reads_denied(modules, tmp_path):
     asyncio.run(run())
 
 
+def test_system_generated_actor_writes_with_explicit_subject(modules, tmp_path):
+    """LIVE: ha-mcp authenticates as its own system-generated machine
+    account instead of context.user_id=None. Writes with an explicit
+    subject must work exactly like the None context, without creating
+    any identity for the machine account."""
+    async def run():
+        rt = modules.runtime.Runtime(str(tmp_path / 'sysgen.db'), str(tmp_path))
+        await rt.open()
+        users = {
+            'u1': NS(is_active=True, groups=[], name='User One'),
+            'mcp1': NS(is_active=True, groups=[], name='ha-mcp', system_generated=True),
+        }
+        hass = make_hass(users)
+        hass.data = {'hanutrition': {'runtime': rt}}
+        try:
+            await modules.services._handle_log_meal(hass, call_for('u1', MEAL))
+            await modules.services._handle_log_meal(hass, call_for('mcp1', {**MEAL, 'food_name': 'mcpbrot'}))
+            await modules.services._handle_add_food(
+                hass, call_for('mcp1', {'subject': 'u1', 'food_name': 'MCPbrot',
+                                        'calories': 10, 'protein': 1, 'carbs': 2, 'fat': 0}))
+            assert (await fetchall(rt, "SELECT COUNT(*) FROM food_entries"))[0][0] == 2
+            assert await fetchall(rt, "SELECT calories FROM food_db WHERE name='mcpbrot'") == [(10.0,)]
+            # No identity/lane was created for the machine account.
+            assert await identities_of(rt, 'mcp1') == []
+            assert await lane(rt, 'mcp1') == []
+            assert await audit_count(rt) == 1
+        finally:
+            await rt.close()
+    asyncio.run(run())
+
+
+def test_system_generated_actor_reads_and_unknown_subject_denied(modules, tmp_path):
+    async def run():
+        rt = modules.runtime.Runtime(str(tmp_path / 'sysgendeny.db'), str(tmp_path))
+        await rt.open()
+        users = {'mcp1': NS(is_active=True, groups=[], name='ha-mcp', system_generated=True)}
+        hass = make_hass(users)
+        hass.data = {'hanutrition': {'runtime': rt}}
+        try:
+            with pytest.raises(modules.authorization.AccessDenied):
+                await modules.services._handle_log_meal(hass, call_for('mcp1', {**MEAL, 'subject': 'nope'}))
+            result = await rt.application.execute(hass, NS(user_id='mcp1'), 'u1', 'diary/list')
+            assert result['error']['code'] == 'forbidden'
+        finally:
+            await rt.close()
+    asyncio.run(run())
+
+
 def test_system_context_denied_without_auto_trust(modules, tmp_path):
     async def run():
         rt = modules.runtime.Runtime(str(tmp_path / 'sysstrict.db'), str(tmp_path))
