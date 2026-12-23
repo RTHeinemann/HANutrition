@@ -17,12 +17,33 @@ def test_top_up_auto_trust_scopes_restores_missing_scopes(db):
     assert 'goals:write' in db.identity('u1').scopes
 
 
-def test_top_up_ignores_non_auto_trust_shapes(db):
-    subject = db.create_subject()
-    db.configure_identity('u2', 'human', subject, {'diary:read'})
+def test_top_up_ignores_non_own_lanes(db):
+    # Subject bound to a different actor: no top-up.
+    foreign = db.create_subject()
+    db.configure_identity('owner', 'human', foreign, {'diary:read'})
+    conn = db.get_connection()
+    conn.execute('INSERT INTO identities VALUES(?,?,?,1)', ('u2', 'human', foreign))
+    conn.execute('INSERT INTO identity_scopes VALUES(?,?)', ('u2', 'diary:read'))
+    conn.commit()
     assert db.top_up_auto_trust_scopes('u2') is False
-    assert db.identity('u2').scopes == {'diary:read'}
+    # identity() hides foreign-bound lanes by design; read scopes via SQL.
+    scopes = {r[0] for r in conn.execute(
+        "SELECT scope FROM identity_scopes WHERE actor_id='u2'")}
+    assert scopes == {'diary:read'}
+    # Technical identities and unknown actors: no top-up.
+    db.configure_identity('agent', 'technical', None, {'diary:read'})
+    assert db.top_up_auto_trust_scopes('agent') is False
     assert db.top_up_auto_trust_scopes('unknown') is False
+
+
+def test_top_up_applies_to_onboarding_bound_lane(db):
+    subject = db.create_subject()
+    db.configure_identity('u1', 'human', subject, {
+        'diary:read', 'diary:write', 'diary:delete',
+        'foods:read', 'foods:write', 'grants:manage'})
+    assert db.top_up_auto_trust_scopes('u1') is True
+    assert 'goals:write' in db.identity('u1').scopes
+    assert db.identity('u1').subject == subject
 
 
 def test_authorize_refreshes_auto_trust_scopes_on_existing_identity(modules, tmp_path):

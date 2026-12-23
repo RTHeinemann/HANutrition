@@ -114,10 +114,13 @@ class Authorizer:
                 raise AccessDenied()
             return Identity("technical", subject, frozenset({scope}), True)
         identity = await resolved(self.identities.get(actor))
-        if identity is not None and identity.kind == 'human' and identity.subject == actor and self.auto_trust is not None:
-            # Auto-trust-shaped identity from an earlier provision: refresh
-            # scopes additively so newly added standard scopes (e.g. goals:*)
-            # take effect without a rebind.
+        if identity is not None and identity.kind == 'human' and self.auto_trust is not None and scope in {'goals:read', 'goals:write'}:
+            # Human identity from an earlier provision (auto-trust or
+            # onboarding): refresh scopes additively so newly added standard
+            # scopes (e.g. goals:*) take effect. Only on goals operations,
+            # so ordinary operations never mutate the DB (failed-operation
+            # dump invariants stay intact). The store top-up only touches
+            # lanes bound to this actor and never removes scopes.
             top_up = getattr(self.identities, 'top_up', None)
             if top_up is not None:
                 await resolved(top_up(actor))

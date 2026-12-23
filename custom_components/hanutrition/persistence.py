@@ -109,22 +109,38 @@ class Repository:
         scopes = frozenset(r[0] for r in c.execute('SELECT scope FROM identity_scopes WHERE actor_id=?',(actor,)))
         return Identity(row['kind'],row['subject_id'],scopes,bool(row['enabled']))
 
+    def _top_up_own_lane(self, c, actor, existing):
+        """Add the current standard scopes to an existing identity when it
+        is a human's own bound lane provisioned with the core diary/foods
+        scopes (i.e. an older standard provisioning, not a custom grant).
+        Foreign lanes, technical identities and custom minimal grants are
+        never touched."""
+        from .authorization import AUTO_TRUST_HUMAN_SCOPES
+        if not existing or existing[0] != 'human' or existing[1] is None:
+            return False
+        if not c.execute("SELECT 1 FROM subjects WHERE id=? AND ha_user_id=? AND status='bound'",
+                         (existing[1], actor)).fetchone():
+            return False
+        scopes = {r[0] for r in c.execute('SELECT scope FROM identity_scopes WHERE actor_id=?', (actor,))}
+        if not {'diary:read', 'diary:write', 'foods:read', 'foods:write'} <= scopes:
+            return False
+        c.executemany('INSERT OR IGNORE INTO identity_scopes VALUES(?,?)',
+                      [(actor, s) for s in sorted(AUTO_TRUST_HUMAN_SCOPES)])
+        return True
+
     @atomic
     def top_up_auto_trust_scopes(self, actor):
-        """Additive scope top-up for auto-trust-shaped identities only
-        (human, own lane: subject_id == actor_id): new standard scopes
-        (e.g. goals:*) become effective on existing lanes without rebinding
-        or removing anything. Returns True when a top-up was applied."""
+        """Additive scope top-up for a human's own bound lane (covers
+        auto-provisioned lanes where subject_id == actor_id and
+        onboarding-bound lanes): new standard scopes (e.g. goals:*)
+        become effective on existing lanes without rebinding or removing
+        anything. Returns True when a top-up was applied."""
         from .authorization import AUTO_TRUST_HUMAN_SCOPES, OPERATIONS
         if not actor or not AUTO_TRUST_HUMAN_SCOPES <= frozenset(OPERATIONS.values()):
             return False
         c = self.get_connection()
         existing = c.execute('SELECT kind,subject_id FROM identities WHERE actor_id=?',(actor,)).fetchone()
-        if not existing or existing[0] != 'human' or existing[1] != actor:
-            return False
-        c.executemany('INSERT OR IGNORE INTO identity_scopes VALUES(?,?)',
-                      [(actor, s) for s in sorted(AUTO_TRUST_HUMAN_SCOPES)])
-        return True
+        return self._top_up_own_lane(c, actor, existing)
 
     @atomic
     def auto_provision_human(self, actor, name):
@@ -140,12 +156,9 @@ class Repository:
         c = self.get_connection()
         existing = c.execute('SELECT kind,subject_id FROM identities WHERE actor_id=?',(actor,)).fetchone()
         if existing:
-            # Scope top-up for auto-trust-shaped identities only (human, own
-            # lane): new standard scopes (e.g. goals:*) become effective on
-            # existing lanes without rebinding or removing anything.
-            if existing[0] == 'human' and existing[1] == actor:
-                c.executemany('INSERT OR IGNORE INTO identity_scopes VALUES(?,?)',
-                              [(actor, s) for s in sorted(AUTO_TRUST_HUMAN_SCOPES)])
+            # Additive scope top-up for the actor's own bound lane (see
+            # _top_up_own_lane); never rebinds or replaces the identity.
+            self._top_up_own_lane(c, actor, existing)
             return False
         legacy_user_id = c.execute('INSERT INTO users(name) VALUES(?)',(name,)).lastrowid
         c.execute("INSERT INTO subjects(id,ha_user_id,legacy_user_id,status) VALUES(?,?,?,'bound')",
