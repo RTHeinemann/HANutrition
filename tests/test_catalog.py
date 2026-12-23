@@ -280,3 +280,15 @@ def test_image_url_and_micronutrients_roundtrip(db):
     # Suche liefert Thumbnail-URL mit
     result = db.catalog_search(s, 'Testschinken')
     assert result['candidates'][0]['image_url'] == 'https://images.example.invalid/front.jpg'
+
+
+def test_search_preview_normalized_per_100g(db):
+    s = owner(db)
+    values = {k: n(v, k) for k, v in [('energy_kcal', 56), ('protein', 8), ('fat', 1), ('carbohydrate_available', 3.75)]}
+    f, _ = db.catalog_create(s, 'Preview Quark', values, basis=50, unit='g')
+    preview = db.catalog_search(s, 'Preview Quark')['candidates'][0]['preview']
+    assert preview == {'unit': 'g', 'energy_kcal': 112.0, 'protein': 16.0, 'fat': 2.0, 'carbohydrate_available': 7.5}
+    # Lebensmittel ohne Nährwerte: preview mit None, kein Crash
+    f2, _ = db.catalog_create(s, 'Leere Basis', {})
+    preview2 = db.catalog_search(s, 'Leere Basis')['candidates'][0]['preview']
+    assert preview2 == {'unit': 'g', 'energy_kcal': None, 'protein': None, 'fat': None, 'carbohydrate_available': None}

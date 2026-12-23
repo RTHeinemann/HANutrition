@@ -357,7 +357,11 @@ class CatalogRepository:
         rows=c.execute("""WITH visible AS NOT MATERIALIZED (
           SELECT f.id food_id,r.id revision_id,r.revision,r.name,r.brand,r.barcode,fi.image_url,
                  f.visibility,f.owner_subject_id,coalesce(p.favorite,0) favorite,
-                 p.aliases_json
+                 p.aliases_json,r.basis_scaled,r.basis_unit,
+                 (SELECT fn.value_scaled FROM food_nutrients fn WHERE fn.food_revision_id=r.id AND fn.code='energy_kcal') energy_scaled,
+                 (SELECT fn.value_scaled FROM food_nutrients fn WHERE fn.food_revision_id=r.id AND fn.code='protein') protein_scaled,
+                 (SELECT fn.value_scaled FROM food_nutrients fn WHERE fn.food_revision_id=r.id AND fn.code='fat') fat_scaled,
+                 (SELECT fn.value_scaled FROM food_nutrients fn WHERE fn.food_revision_id=r.id AND fn.code='carbohydrate_available') carb_scaled
           FROM foods f JOIN food_revisions r ON r.food_id=f.id AND r.revision=f.current_revision
           LEFT JOIN food_images fi ON fi.revision_id=r.id
           LEFT JOIN food_preferences p ON p.food_id=f.id AND p.subject_id=:subject
@@ -378,6 +382,10 @@ class CatalogRepository:
             item={k:row[k] for k in ('food_id','revision_id','revision','name','brand','barcode','image_url','visibility')}
             item['personal']={'favorite':bool(row['favorite'])}
             if row['visibility']!='public_import':item['owner']={'subject_id':row['owner_subject_id'],'is_self':row['owner_subject_id']==subject}
+            basis=row['basis_scaled']
+            def preview_norm(scaled,basis=basis):
+                return None if scaled is None or not basis else float((Decimal(scaled)*100/Decimal(basis)).quantize(Decimal('0.00')))
+            item['preview']={'unit':row['basis_unit'],'energy_kcal':preview_norm(row['energy_scaled']),'protein':preview_norm(row['protein_scaled']),'fat':preview_norm(row['fat_scaled']),'carbohydrate_available':preview_norm(row['carb_scaled'])}
             result.append(item)
         count=rows[0]['total'] if rows else 0
         return dict(candidates=result,count=count,has_more=count>offset+limit)

@@ -164,7 +164,7 @@ class HANutritionPanel extends HTMLElement{
 .diary-card .catalog .itemIcon{width:36px;height:36px;flex-shrink:0;display:grid;place-items:center;border-radius:11px;background:var(--mint);color:var(--green)}
 .diary-card .catalog .thumb{width:36px;height:36px;object-fit:cover;border-radius:11px;flex-shrink:0}
 .diary-card .catalog .iconBtn{width:34px;color:var(--muted);flex-shrink:0;padding:0;border:0;background:none;min-height:34px;display:inline-flex;align-items:center;justify-content:center}
-.diary-card .catalog .iconBtn[data-select]{color:var(--green)}
+.diary-card .catalog .iconBtn[data-item]{color:var(--green)}
 .diary-card .catalog .blank{padding:18px;text-align:center;color:var(--muted)}
 @media(max-width:564px){.diary-card .catalog h2{font-size:16px}.diary-card .catalog .food{gap:6px}.diary-card .catalog .food strong{font-size:13px}.diary-card .catalog .food .muted{font-size:11px}.diary-card .catalog .iconBtn{width:28px}}
 </style><main><article class="card diary-card"><div class="diary-top"><img class="brand" src="/hanutrition-brand/icon.png" alt=""><h1>Ernährung</h1><div class="date"><button id="prev" aria-label="Vortag">${icon('prev',16)}</button><label><span id="calendar">${icon('calendar',16)}</span><span id="day">${this.date&&this.date===today?'Heute, ':''}${dateText}</span><input type="date" id="date" value="${esc(this.date||'')}" min="0001-01-01" max="9999-12-31" aria-label="Datum auswählen"></label><button id="next" aria-label="Folgetag">${icon('next',16)}</button></div><button id="today" ${this.date!==today?'':'hidden'}>Heute</button></div><nav>${['diary','search','own'].map(v=>`<button data-view="${v}" aria-current="${this.view===v}">${v==='diary'?DE[v]:`<span class="wide">${DE[v]}</span><span class="small">${v==='search'?'Lebensmittel':'Eigene'}</span>`}</button>`).join('')}</nav><p id="status" role="status" aria-live="polite"></p><section id="content"></section></article></main>`;
@@ -307,18 +307,21 @@ class HANutritionPanel extends HTMLElement{
    this.root.querySelector('#count').textContent=`${items.length} Kandidaten${data.has_more?' – Suche weiter eingrenzen':''}. Bitte eindeutig auswählen.`;
    const results=this.root.querySelector('#results');results.replaceChildren();
    if(!items.length){const p=document.createElement('p');p.className='blank';p.textContent=this.root.querySelector('#query').value.trim()?'Kein passendes Lebensmittel gefunden.':(this.view==='own'?'Hier kannst du eigene Lebensmittel anlegen.':'Keine Lebensmittel verfügbar.');results.append(p);return;}
-   for(const item of items){
+   items.forEach((item,idx)=>{
     const row=document.createElement('div');row.className='food';
+    const pv=item.preview||{};
+    const parts=[];for(const [key,label] of [['protein','P'],['fat','F'],['carbohydrate_available','KH']]){if(pv[key]!=null)parts.push(`${label} ${fmt1(pv[key])} g`);}
+    const macroLine=parts.length?parts.join(' · '):[item.brand,item.barcode].filter(Boolean).join(' · ');
     row.innerHTML=`${item.image_url?`<img class="thumb" src="${esc(item.image_url)}" alt="" loading="lazy">`:`<span class="itemIcon">${icon(foodGlyph(item.name),22)}</span>`}
-     <div class="foodText"><strong>${esc(item.name)}</strong>
-      <div class="muted">${[item.brand,item.barcode,item.owner?.is_self?'Eigenes':item.visibility==='shared'?'Freigegeben':'Öffentlich'].filter(Boolean).map(esc).join(' · ')}</div>
-      <small class="muted">${esc(item.food_id)}</small></div>
-     <button class="iconBtn" data-select aria-label="${esc(item.name)} auswählen">${icon('plus',20)}</button>
+     <div class="foodText"><strong>${esc(item.name)}</strong><span class="qty">100 ${esc(pv.unit||'g')}</span>
+      <div class="muted">${esc(macroLine||'Werte unvollständig')}</div></div>
+     <div class="energy">${pv.energy_kcal!=null?fmt1(pv.energy_kcal)+' kcal':'–'}</div>
+     <button class="iconBtn" data-item="${idx}" data-meal="${esc(this.targetMeal||'')}" aria-label="${esc(item.name)} hinzufügen">${icon('plus',20)}</button>
      ${item.owner?.is_self?`<button class="iconBtn" data-edit aria-label="${esc(item.name)} bearbeiten">${icon('edit',17)}</button>`:''}`;
     results.append(row);
-    row.querySelector('[data-select]').onclick=()=>this.guard(async()=>this.selectFood(await this.api('foods/get',{food_id:item.food_id})));
+    row.querySelector('[data-item]').onclick=()=>this.guard(async()=>this.selectFood(await this.api('foods/get',{food_id:item.food_id})));
     if(item.owner?.is_self)row.querySelector('[data-edit]').onclick=()=>this.guard(async()=>this.foodForm(await this.api('foods/get',{food_id:item.food_id})));
-   }
+   });
   };
   this.root.querySelector('#query').oninput=()=>this.guard(run);
   this.root.querySelector('#filter').onchange=()=>this.guard(run);
