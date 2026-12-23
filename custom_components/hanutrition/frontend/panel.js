@@ -155,7 +155,7 @@ class HANutritionPanel extends HTMLElement{
 .catalog-card .search{display:flex;flex-direction:row;align-items:center;gap:8px;background:var(--panel);border-radius:11px;padding:0 12px;margin:14px 0;color:var(--muted)}
 .catalog-card .search input{background:none;border:none;color:var(--fg);padding-left:0;min-height:40px}
 .catalog-card .catalog-filter{display:flex;align-items:center;gap:12px;margin:0 0 10px}
-.catalog-card .filter{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:550}
+.catalog-card .filter{display:flex;flex-direction:row;align-items:center;gap:8px;margin:0;font-size:13px;font-weight:550}
 .catalog-card .filter select{width:auto;min-height:36px;padding:0 10px}
 .catalog-card .food{display:flex;align-items:center;padding:10px 0;border-top:1px solid var(--line);gap:10px}
 .catalog-card .food:first-child{border-top:0}
