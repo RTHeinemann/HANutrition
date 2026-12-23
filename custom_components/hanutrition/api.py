@@ -60,8 +60,12 @@ async def register_api(hass):
 
 
 async def register_panel(hass):
+    import os
+    from pathlib import Path as _Path
     from homeassistant.components.http import StaticPathConfig
     from homeassistant.components.panel_custom import async_register_panel
     root=Path(__file__).parent
-    await hass.http.async_register_static_paths([StaticPathConfig('/hanutrition-static',str(root/'frontend'),False),StaticPathConfig('/hanutrition-brand',str(root/'brand'),True)])
+    images_dir=str(_Path(hass.config.path('hanutrition')) / 'recipe-images')
+    os.makedirs(images_dir, exist_ok=True)
+    await hass.http.async_register_static_paths([StaticPathConfig('/hanutrition-static',str(root/'frontend'),False),StaticPathConfig('/hanutrition-brand',str(root/'brand'),True),StaticPathConfig('/hanutrition-recipe-images',images_dir,False)])
     await async_register_panel(hass,'hanutrition','hanutrition-panel',sidebar_title='HANutrition',sidebar_icon='mdi:food-apple',module_url='/hanutrition-static/panel.js?v=1',require_admin=False)

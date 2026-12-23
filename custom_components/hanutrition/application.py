@@ -11,7 +11,7 @@ from .persistence import uid
 from .storage import transaction
 
 READS={'foods/capture_lookup':'foods_read','diary/pending_deletions':'diary_delete','foods/search':'foods_read','foods/get':'foods_read','foods/portion_quantity':'foods_read','diary/list':'diary_list','diary/get_entry':'diary_list','diary/day_summary':'diary_list','recipes/list':'foods_read','recipes/get':'foods_read'}
-WRITES={'foods/capture_plan':'foods_read','foods/ensure':'foods_write','foods/add_portion':'foods_write','diary/reject_delete':'diary_delete','foods/create':'foods_write','foods/update':'foods_write','foods/preferences':'foods_write','diary/create_entry':'log_meal','diary/update_entry':'log_meal','diary/delete_proposal':'diary_delete','diary/confirm_delete':'diary_delete','recipes/create':'foods_write','recipes/update':'foods_write','recipes/delete':'foods_write','recipes/book':'log_meal'}
+WRITES={'foods/capture_plan':'foods_read','foods/ensure':'foods_write','foods/add_portion':'foods_write','diary/reject_delete':'diary_delete','foods/create':'foods_write','foods/update':'foods_write','foods/preferences':'foods_write','diary/create_entry':'log_meal','diary/update_entry':'log_meal','diary/delete_proposal':'diary_delete','diary/confirm_delete':'diary_delete','recipes/create':'foods_write','recipes/update':'foods_write','recipes/delete':'foods_write','recipes/set_image':'foods_write','recipes/book':'log_meal'}
 
 
 def wire(value):
@@ -120,6 +120,7 @@ class Application:
                                 'recipes/create':({'name','servings','components'},set()),
                                 'recipes/update':({'recipe_id','name','servings','components'},set()),
                                 'recipes/delete':({'recipe_id'},set()),
+                                'recipes/set_image':({'recipe_id','data_base64','mime_type'},set()),
                                 'recipes/book':({'recipe_id','local_date','meal_type'},{'multiplier','occurred_at','note'}),
                             }
                             required,optional=shapes[operation]

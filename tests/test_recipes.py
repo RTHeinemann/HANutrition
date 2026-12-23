@@ -88,3 +88,28 @@ def test_recipe_isolation_other_subject(db):
     assert db.recipe_list(other)['recipes']==[]
     with pytest.raises(ValueError, match='not_found'):
         db.recipe_get(other, recipe['recipe_id'])
+
+
+def test_recipe_set_image_roundtrip_and_validation(db, tmp_path):
+    import base64
+    from pathlib import Path
+    s=owner(db)
+    brot,_=make_food(db, s, 'Brot', {'energy_kcal':241,'protein':7.7,'fat':4.9,'carbohydrate_available':38})
+    recipe=db.recipe_create(s, 'Teller', 1, [{'food_id': brot, 'quantity': 50}])
+    assert db.recipe_get(s, recipe['recipe_id'])['image_url'] is None
+    payload=base64.b64encode(b'\xff\xd8\xff\xe0fake-jpeg').decode()
+    out=db.recipe_set_image(s, recipe['recipe_id'], payload, 'image/jpeg')
+    assert out['image_url']==f"/hanutrition-recipe-images/{recipe['recipe_id']}.jpg"
+    assert db.recipe_get(s, recipe['recipe_id'])['image_url']==out['image_url']
+    assert (Path(tmp_path) / 'recipe-images' / f"{recipe['recipe_id']}.jpg").read_bytes()==base64.b64decode(payload)
+    # PNG replaces JPG (old file removed)
+    out=db.recipe_set_image(s, recipe['recipe_id'], base64.b64encode(b'\x89PNG').decode(), 'image/png')
+    assert out['image_url'].endswith('.png')
+    assert not (Path(tmp_path) / 'recipe-images' / f"{recipe['recipe_id']}.jpg").exists()
+    with pytest.raises(Exception):
+        db.recipe_set_image(s, recipe['recipe_id'], payload, 'image/gif')
+    with pytest.raises(Exception):
+        db.recipe_set_image(s, recipe['recipe_id'], '!!!not-base64!!!', 'image/png')
+    other=db.create_subject()
+    with pytest.raises(Exception):
+        db.recipe_set_image(other, recipe['recipe_id'], payload, 'image/png')

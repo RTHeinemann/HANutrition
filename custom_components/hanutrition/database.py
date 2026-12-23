@@ -147,6 +147,7 @@ class NutritionDatabase(DiaryRepository, CatalogRepository, RecipeRepository, Re
         self._conn.execute('CREATE TABLE IF NOT EXISTS recipes(id TEXT PRIMARY KEY, subject_id TEXT NOT NULL REFERENCES subjects(id), name TEXT NOT NULL, servings INTEGER NOT NULL CHECK(servings BETWEEN 1 AND 20), created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)')
         self._conn.execute('CREATE TABLE IF NOT EXISTS recipe_components(id TEXT PRIMARY KEY, recipe_id TEXT NOT NULL REFERENCES recipes(id), food_revision_id TEXT NOT NULL REFERENCES food_revisions(id), quantity_scaled INTEGER NOT NULL CHECK(quantity_scaled>0 AND quantity_scaled<=1000000000), unit TEXT NOT NULL, position INTEGER NOT NULL DEFAULT 0)')
         self._conn.execute('CREATE INDEX IF NOT EXISTS recipe_components_recipe ON recipe_components(recipe_id, position)')
+        self._conn.execute('CREATE TABLE IF NOT EXISTS recipe_images(recipe_id TEXT PRIMARY KEY, image_url TEXT NOT NULL)')
         # food_images is an additive side table (no version contract): create
         # it idempotently so DBs opened by pre-image code also get it.
         self._conn.execute('CREATE TABLE IF NOT EXISTS food_images(revision_id TEXT PRIMARY KEY REFERENCES food_revisions(id), image_url TEXT NOT NULL)')

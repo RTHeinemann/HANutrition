@@ -70,8 +70,9 @@ class RecipeRepository:
             for code in METRICS:
                 if view[code] is not None:
                     totals[code] = (totals[code] or Decimal(0)) + view[code]
+        image_row=c.execute('SELECT image_url FROM recipe_images WHERE recipe_id=?',(recipe_id,)).fetchone()
         return dict(
-            recipe_id=row['id'], name=row['name'], servings=row['servings'],
+            recipe_id=row['id'], name=row['name'], servings=row['servings'], image_url=image_row['image_url'] if image_row else None,
             components=components,
             totals=totals,
             totals_per_serving={code: (value / row['servings'] if value is not None else None) for code, value in totals.items()},
@@ -110,6 +111,28 @@ class RecipeRepository:
             c.execute('INSERT INTO recipe_components(id,recipe_id,food_revision_id,quantity_scaled,unit,position) VALUES(?,?,?,?,?,?)',
                       (uid(), recipe_id, comp['food_revision_id'], comp['quantity_scaled'], comp['unit'], position))
         return self.recipe_get(subject, recipe_id)
+
+    def recipe_set_image(self, subject, recipe_id, data_base64, mime_type):
+        import base64
+        from pathlib import Path
+        text(recipe_id)
+        ext={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'}.get(mime_type)
+        require(ext is not None)
+        try: data=base64.b64decode(data_base64, validate=True)
+        except Exception: raise CatalogError('validation_error')
+        require(0 < len(data) <= 2 * 1024 * 1024)
+        c=self.get_connection()
+        if not c.execute('SELECT 1 FROM recipes WHERE id=? AND subject_id=?',(recipe_id, subject)).fetchone(): raise CatalogError('not_found')
+        directory=Path(self.db_dir) / 'recipe-images'
+        directory.mkdir(parents=True, exist_ok=True)
+        target=directory / f'{recipe_id}.{ext}'
+        target.write_bytes(data)
+        for stale in directory.glob(f'{recipe_id}.*'):
+            if stale != target: stale.unlink()
+        url=f'/hanutrition-recipe-images/{recipe_id}.{ext}'
+        c.execute('INSERT INTO recipe_images(recipe_id,image_url) VALUES(?,?) ON CONFLICT(recipe_id) DO UPDATE SET image_url=excluded.image_url',(recipe_id, url))
+        c.commit()
+        return dict(recipe_id=recipe_id, image_url=url)
 
     @atomic
     def recipe_delete(self, subject, recipe_id):
