@@ -42,6 +42,7 @@ class HANutritionPanel extends HTMLElement{
 .diary-card{--protein:light-dark(#007351,#97edac);--fat:light-dark(#6dce9b,#389b72);--carb:light-dark(#21a974,#56c991);--kcal:light-dark(#355b63,#a5c9d1);--track:light-dark(#dfe9e7,#38494c);--green:light-dark(#076e51,#80e1b4);--mint:light-dark(#e4f6ed,#21443c);--panel:light-dark(#f4f8f7,#202e32);--soft:light-dark(#f1f5f5,#263337);--line:var(--divider-color,#dce6e6);--outline:light-dark(#068aaf,#5bdaf7);--danger:light-dark(#a42d36,#ffa3a7);--fg:var(--primary-text-color,#182f32);--muted:var(--secondary-text-color,#586e74);max-width:624px;margin:0 auto;padding:22px;border-radius:22px;box-shadow:0 8px 36px #1332390d,0 0 0 1px #172a3010;font-size:14px;line-height:1.4;font-variant-numeric:tabular-nums;color:var(--fg)}
 .diary-card .diary-top{display:flex;align-items:center;gap:11px}
 .diary-card .symbol{width:34px;height:34px;border-radius:11px;display:flex;align-items:center;justify-content:center;background:var(--mint);color:var(--green);flex:none}.diary-card .brand{width:34px;height:34px;border-radius:11px;object-fit:cover;flex:none}
+.diary-card .brand-btn{border:0;background:transparent;padding:0;cursor:pointer;line-height:0;flex:none;border-radius:11px}
 .diary-card h1{font-size:21px;letter-spacing:-.55px;line-height:1.25;margin:0}
 .diary-card h2{font-size:17px;letter-spacing:-.35px;line-height:1.3;margin:0}
 .diary-card .date{border:1px solid var(--line);border-radius:11px;margin-left:auto;position:relative;font-size:13px;display:flex;align-items:center;height:36px}
@@ -181,11 +182,23 @@ class HANutritionPanel extends HTMLElement{
 .diary-card .pickerRow{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
 .diary-card .recipeImage{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0}
 .diary-card .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:12px 0}
-</style><main><article class="card diary-card"><div class="diary-top"><img class="brand" src="/hanutrition-brand/icon.png" alt=""><h1>Ernährung</h1><div class="date"><button id="prev" aria-label="Vortag">${icon('prev',16)}</button><label><span id="calendar">${icon('calendar',16)}</span><span id="day">${this.date&&this.date===today?'Heute, ':''}${dateText}</span><input type="date" id="date" value="${esc(this.date||'')}" min="0001-01-01" max="9999-12-31" aria-label="Datum auswählen"></label><button id="next" aria-label="Folgetag">${icon('next',16)}</button></div><button id="today" ${this.date!==today?'':'hidden'}>Heute</button></div><nav>${['diary','search','recipes'].map(v=>`<button data-view="${v}" aria-current="${this.view===v}">${v==='diary'?DE[v]:`<span class="wide">${DE[v]}</span><span class="small">${v==='search'?'Lebensmittel':'Rezepte'}</span>`}</button>`).join('')}</nav><p id="status" role="status" aria-live="polite"></p><section id="content"></section></article></main>`;
+</style><main><article class="card diary-card"><div class="diary-top"><button type="button" class="brand-btn" id="ha-sidebar" aria-label="Home-Assistant-Menü öffnen"><img class="brand" src="/hanutrition-brand/icon.png" alt=""></button><h1>Ernährung</h1><div class="date"><button id="prev" aria-label="Vortag">${icon('prev',16)}</button><label><span id="calendar">${icon('calendar',16)}</span><span id="day">${this.date&&this.date===today?'Heute, ':''}${dateText}</span><input type="date" id="date" value="${esc(this.date||'')}" min="0001-01-01" max="9999-12-31" aria-label="Datum auswählen"></label><button id="next" aria-label="Folgetag">${icon('next',16)}</button></div><button id="today" ${this.date!==today?'':'hidden'}>Heute</button></div><nav>${['diary','search','recipes'].map(v=>`<button data-view="${v}" aria-current="${this.view===v}">${v==='diary'?DE[v]:`<span class="wide">${DE[v]}</span><span class="small">${v==='search'?'Lebensmittel':'Rezepte'}</span>`}</button>`).join('')}</nav><p id="status" role="status" aria-live="polite"></p><section id="content"></section></article></main>`;
   this.root=this.shadowRoot.querySelector('#content');this.shadowRoot.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{this.view=b.dataset.view;this.guard(()=>this.load());});
   for(const [id,n] of [['prev',-1],['next',1]]){const b=this.shadowRoot.querySelector('#'+id);if(b)b.onclick=()=>{this.date=this.nextDate(this.date,n);this.guard(()=>this.load());};}
   const tb=this.shadowRoot.querySelector('#today');if(tb)tb.onclick=()=>{this.date=today;this.guard(()=>this.load());};
   const di=this.shadowRoot.querySelector('#date');if(di)di.onchange=e=>{this.date=e.target.value;this.guard(()=>this.load());};
+  const sb=this.shadowRoot.querySelector('#ha-sidebar');if(sb)sb.onclick=()=>this.toggleSidebar();
+ }
+ toggleSidebar(){
+  try{
+   const walk=(root,sel)=>{let el=null;const visit=(r)=>{if(!r)return false;const f=r.querySelector(sel);if(f){el=f;return true;}for(const n of r.querySelectorAll('*')){if(n.shadowRoot&&visit(n.shadowRoot))return true;}return false;};visit(root);return el;};
+   const ha=document.querySelector('home-assistant');if(!ha)return;
+   const drawer=walk(ha.shadowRoot,'app-drawer')||walk(ha.shadowRoot,'ha-drawer')||walk(ha.shadowRoot,'paper-drawer-panel');
+   if(!drawer)return;
+   if(typeof drawer.toggle==='function')drawer.toggle();
+   else if('opened' in drawer)drawer.opened=!drawer.opened;
+   else if('open' in drawer)drawer.open=!drawer.open;
+  }catch(e){/* Menü bleibt über die Standard-UI erreichbar */}
  }
  async guard(fn){this.shadowRoot.querySelectorAll('button').forEach(b=>b.disabled=true);try{await fn();}catch(e){this.shadowRoot.querySelector('#status').textContent=e.message;}finally{this.shadowRoot.querySelectorAll('button').forEach(b=>b.disabled=b.dataset.unavailable==='true');}}
  message(text){this.shadowRoot.querySelector('#status').textContent=text;}
