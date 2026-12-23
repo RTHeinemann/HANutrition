@@ -293,6 +293,59 @@ def test_capabilities_system_generated_actor_metadata_only(modules, tmp_path):
     asyncio.run(run())
 
 
+def test_system_generated_actor_v1_create_food_and_diary_entry(modules, tmp_path):
+    """LIVE path: ha-mcp's system-generated account books via WS v1
+    operations (foods/create + diary/create_entry). The inner
+    authorized() recheck must mirror the system branch of authorize()."""
+    async def run():
+        rt = modules.runtime.Runtime(str(tmp_path / 'v1_sysgen.db'), str(tmp_path))
+        await rt.open()
+        users = {
+            'u1': NS(is_active=True, groups=[], name='User One'),
+            'mcp1': NS(is_active=True, groups=[], name='ha-mcp', system_generated=True),
+        }
+        hass = make_hass(users)
+        hass.data = {'hanutrition': {'runtime': rt}}
+        nutrients = {
+            'energy_kcal': {'value': 241, 'status': 'known', 'unit': 'kcal', 'definition': 'energy_kcal'},
+            'protein': {'value': 7.7, 'status': 'known', 'unit': 'g', 'definition': 'protein'},
+            'fat': {'value': 4.9, 'status': 'known', 'unit': 'g', 'definition': 'fat'},
+            'carbohydrate_available': {'value': 38, 'status': 'known', 'unit': 'g', 'definition': 'carbohydrate_available'},
+            'carbohydrate_total': {'value': 38, 'status': 'known', 'unit': 'g', 'definition': 'carbohydrate_total'},
+        }
+        try:
+            # Lane exists (human first contact).
+            await modules.services._handle_log_meal(hass, call_for('u1', MEAL))
+            created = await rt.application.execute(
+                hass, NS(user_id='mcp1'), 'u1', 'foods/create',
+                name='Malzmehl-Kornbrot', basis=100, unit='g', nutrients=nutrients,
+                idempotency_key='v1-brot')
+            assert 'data' in created, created
+            food_id, revision_id = created['data']
+            entry = await rt.application.execute(
+                hass, NS(user_id='mcp1'), 'u1', 'diary/create_entry',
+                food_id=food_id, food_revision=revision_id, quantity=112, unit='g',
+                local_date='2026-12-23', meal_type='breakfast',
+                idempotency_key='v1-entry-brot')
+            assert 'data' in entry, entry
+            assert entry['data']['entry_id']
+            # No identity/lane was created for the machine account.
+            assert await identities_of(rt, 'mcp1') == []
+            assert await lane(rt, 'mcp1') == []
+            # Reads stay identity-bound for system callers.
+            result = await rt.application.execute(hass, NS(user_id='mcp1'), 'u1', 'diary/day_summary', local_date='2026-12-23')
+            assert result['error']['code'] == 'forbidden'
+            # Unknown subject: rejected by the catalog's bound-subject check
+            # (no lane is created); not_found, not a silent success.
+            result = await rt.application.execute(
+                hass, NS(user_id='mcp1'), 'nope', 'foods/create',
+                name='X', basis=100, unit='g', nutrients=nutrients, idempotency_key='v1-nope')
+            assert result['error']['code'] == 'not_found'
+        finally:
+            await rt.close()
+    asyncio.run(run())
+
+
 def test_system_context_writes_with_explicit_subject(modules, tmp_path):
     """ha-mcp/automations call services with context.user_id=None (system
     context). HAGym parity: write operations with an explicit subject work

@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 import hashlib
 import json
-from .authorization import AccessDenied, OPERATIONS
+from .authorization import AccessDenied, Identity, OPERATIONS
 from .catalog_validation import CatalogError, require, text, validate_request
 from .diary import canonical
 from .persistence import uid
@@ -90,9 +90,17 @@ class Application:
                     if not can_create and not can_book:raise AccessDenied()
                 # Authorization immediately precedes queued work and is rechecked in
                 # the BEGIN IMMEDIATE transaction, including receipt replays.
+                # System callers (no user context, or ha-mcp's system-generated
+                # machine account on LIVE) have no persisted identity row; the
+                # outer authorize() has already gated them on auto-trust and
+                # write scopes, so the recheck mirrors exactly that.
+                system_user=await hass.auth.async_get_user(actor) if actor else None
+                is_system=actor is None or (system_user is not None and getattr(system_user, 'system_generated', False))
                 def work():
                     db=rt.db;c=db.get_connection()
                     def authorized():
+                        if is_system and OPERATIONS[gate] in {'diary:write', 'foods:write'}:
+                            return Identity('technical', subject, frozenset({OPERATIONS[gate]}), True)
                         identity=db.identity(actor);scope=OPERATIONS[gate]
                         if operation in {'diary/confirm_delete','diary/reject_delete','diary/pending_deletions'} and (not identity or identity.kind!='human'):raise AccessDenied()
                         if not identity or not identity.enabled or scope not in identity.scopes or not (identity.kind=='human' and identity.subject==subject or db.allows(actor,subject,scope,datetime.now(timezone.utc))):raise AccessDenied()
