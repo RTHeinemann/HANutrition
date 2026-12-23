@@ -120,8 +120,11 @@ async def main(restart=False):
         assert (await catalog.execute(hass,Context(user_id=expected['alice']),owner,'portion_quantity',food=expected['basis_food'],revision=expected['basis_renamed'],portion_id=expected['basis_personal']))['data']['unit']=='g'
         assert await runtime.worker(lambda:runtime.db.get_connection().execute("SELECT COUNT(*) FROM diary_snapshot_nutrients WHERE code='protein' AND consumed_scaled=40000").fetchone()[0])==1
         await runtime.authorizer.authorize(hass,expected['jarvis'],owner,'diary_list')
-        for actor in [expected['jarvis'],expected['bob'],expected['new_alice'],None]:
+        for actor in [expected['jarvis'],expected['bob'],expected['new_alice']]:
             await denied(actor,owner)
+        # System context (actor=None) may write to an explicit existing lane
+        # (HAGym parity, Lucas 23.12.): unbound subjects stay denied above.
+        await call(None,owner)
         try:
             await runtime.authorizer.authorize(hass,expected['bob'],owner,'diary_list')
         except HomeAssistantError:
@@ -130,7 +133,7 @@ async def main(restart=False):
             raise AssertionError('expired grant accepted after restart')
         await call(expected['alice'],owner)
     total=await runtime.worker(lambda:runtime.db.get_connection().execute('SELECT SUM(calories) FROM food_entries').fetchone()[0])
-    assert total == (520 if restart else 390),total
+    assert total == (650 if restart else 390),total
     assert not any(entity.startswith('sensor.hanutrition_') for entity in hass.states.async_entity_ids('sensor'))
     assert await hass.config_entries.async_unload(entry.entry_id)
     await denied(expected['alice'],owner)
