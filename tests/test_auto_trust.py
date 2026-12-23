@@ -1,0 +1,215 @@
+"""HAGym-parity auto-trust: first trusted contact provisions the caller's own lane.
+
+Every active, non-read-only, non-system HA user gets exactly one deterministic
+diary lane (subject = HA user id) on first write; foreign diaries stay grant-
+protected and the P1.2 add_food lock only lifts under auto-trust.
+"""
+import asyncio
+from types import SimpleNamespace as NS
+from unittest.mock import AsyncMock
+
+import pytest
+
+
+def make_hass(users):
+    return NS(auth=NS(async_get_user=AsyncMock(side_effect=users.get)),
+              config=NS(time_zone='Europe/Berlin'))
+
+
+def call_for(user_id, data):
+    return NS(data=data, context=NS(user_id=user_id))
+
+
+async def fetchall(rt, sql, args=()):
+    # The SQLite connection is thread-confined; every read goes through the
+    # runtime's serialized worker, exactly like production code paths.
+    # Rows are normalized to plain tuples so tests can compare shapes.
+    rows = await rt.worker(
+        lambda: [tuple(row) for row in rt.db.get_connection().execute(sql, args)])
+    return rows
+
+
+async def lane(rt, actor):
+    return await fetchall(rt, "SELECT id, ha_user_id, status FROM subjects WHERE id=?", (actor,))
+
+
+async def identities_of(rt, actor):
+    return await fetchall(rt, "SELECT actor_id, kind, subject_id, enabled FROM identities WHERE actor_id=?", (actor,))
+
+
+async def scopes_of(rt, actor):
+    rows = await fetchall(rt, "SELECT scope FROM identity_scopes WHERE actor_id=?", (actor,))
+    return {r[0] for r in rows}
+
+
+async def audit_count(rt):
+    rows = await fetchall(rt, "SELECT COUNT(*) FROM audit_events WHERE operation='identity:auto_trust'")
+    return rows[0][0]
+
+
+MEAL = {'subject': 'u1', 'meal_type': 'lunch', 'food_name': 'reis',
+        'calories': 130, 'protein': 2.7, 'carbs': 28, 'fat': 0.3}
+
+
+def test_first_write_provisions_own_lane(modules, tmp_path):
+    async def run():
+        rt = modules.runtime.Runtime(str(tmp_path / 'auto.db'), str(tmp_path))
+        await rt.open()
+        users = {'u1': NS(is_active=True, groups=[], name='User One')}
+        hass = make_hass(users)
+        hass.data = {'hanutrition': {'runtime': rt}}
+        try:
+            await modules.services._handle_log_meal(hass, call_for('u1', MEAL))
+            assert await lane(rt, 'u1') == [('u1', 'u1', 'bound')]
+            assert await identities_of(rt, 'u1') == [('u1', 'human', 'u1', 1)]
+            assert await scopes_of(rt, 'u1') == set(modules.authorization.AUTO_TRUST_HUMAN_SCOPES)
+            assert await audit_count(rt) == 1
+            # The meal landed in the caller's own legacy lane.
+            assert (await fetchall(rt, "SELECT COUNT(*) FROM food_entries"))[0][0] == 1
+            assert (await fetchall(rt, "SELECT COUNT(*) FROM users WHERE name='User One'"))[0][0] == 1
+        finally:
+            await rt.close()
+    asyncio.run(run())
+
+
+def test_provisioning_is_idempotent_and_never_rebinds(modules, tmp_path):
+    async def run():
+        rt = modules.runtime.Runtime(str(tmp_path / 'idem.db'), str(tmp_path))
+        await rt.open()
+        users = {'u1': NS(is_active=True, groups=[], name='User One')}
+        hass = make_hass(users)
+        hass.data = {'hanutrition': {'runtime': rt}}
+        try:
+            for _ in range(3):
+                await modules.services._handle_log_meal(hass, call_for('u1', MEAL))
+            assert len(await lane(rt, 'u1')) == 1
+            assert len(await identities_of(rt, 'u1')) == 1
+            assert await audit_count(rt) == 1
+            # A pre-existing custom identity is never overwritten by auto-trust.
+            created = await rt.worker(rt.db.create_subject)
+            await rt.worker(rt.db.configure_identity, 'u2', 'human', created, {'diary:read'})
+            before = await identities_of(rt, 'u2')
+            assert await rt.worker(rt.db.auto_provision_human, 'u2', 'User Two') is False
+            assert await identities_of(rt, 'u2') == before
+            assert await scopes_of(rt, 'u2') == {'diary:read'}
+            assert await lane(rt, 'u2') == []
+        finally:
+            await rt.close()
+    asyncio.run(run())
+
+
+def test_foreign_diary_stays_grant_protected(modules, tmp_path):
+    async def run():
+        rt = modules.runtime.Runtime(str(tmp_path / 'foreign.db'), str(tmp_path))
+        await rt.open()
+        users = {'u1': NS(is_active=True, groups=[], name='User One'),
+                 'u2': NS(is_active=True, groups=[], name='User Two')}
+        hass = make_hass(users)
+        hass.data = {'hanutrition': {'runtime': rt}}
+        try:
+            await modules.services._handle_log_meal(hass, call_for('u1', MEAL))
+            # u1 writes into u2's diary: no identity, no grant -> forbidden, no lane.
+            with pytest.raises(modules.authorization.AccessDenied):
+                await modules.services._handle_log_meal(
+                    hass, call_for('u1', {**MEAL, 'subject': 'u2'}))
+            assert await lane(rt, 'u2') == []
+            assert await identities_of(rt, 'u2') == []
+            assert await audit_count(rt) == 1  # only u1's own lane was created
+        finally:
+            await rt.close()
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize('groups', [[NS(id='system-read-only')], []])
+def test_inactive_and_readonly_users_are_not_trusted(modules, tmp_path, groups):
+    async def run():
+        rt = modules.runtime.Runtime(str(tmp_path / 'ineligible.db'), str(tmp_path))
+        await rt.open()
+        users = {'u1': NS(is_active=False, groups=groups, name='User One')}
+        hass = make_hass(users)
+        hass.data = {'hanutrition': {'runtime': rt}}
+        try:
+            with pytest.raises(modules.authorization.AccessDenied):
+                await modules.services._handle_log_meal(hass, call_for('u1', MEAL))
+            assert await lane(rt, 'u1') == []
+            assert await identities_of(rt, 'u1') == []
+            assert await audit_count(rt) == 0
+        finally:
+            await rt.close()
+    asyncio.run(run())
+
+
+def test_unknown_actor_is_denied_without_provisioning(modules, tmp_path):
+    async def run():
+        rt = modules.runtime.Runtime(str(tmp_path / 'unknown.db'), str(tmp_path))
+        await rt.open()
+        hass = make_hass({})
+        hass.data = {'hanutrition': {'runtime': rt}}
+        try:
+            with pytest.raises(modules.authorization.AccessDenied):
+                await modules.services._handle_log_meal(hass, call_for('ghost', MEAL))
+            assert await identities_of(rt, 'ghost') == []
+            assert await audit_count(rt) == 0
+        finally:
+            await rt.close()
+    asyncio.run(run())
+
+
+def test_add_food_unlocked_under_auto_trust_locked_without_it(modules, tmp_path):
+    async def run():
+        rt = modules.runtime.Runtime(str(tmp_path / 'food.db'), str(tmp_path))
+        await rt.open()
+        users = {'u1': NS(is_active=True, groups=[], name='User One')}
+        hass = make_hass(users)
+        hass.data = {'hanutrition': {'runtime': rt}}
+        try:
+            # Without auto-trust the P1.2 lock stays.
+            strict = modules.authorization.Authorizer(
+                modules.authorization.MemoryIdentities(), modules.authorization.MemoryGrants())
+            rt.authorizer = strict
+            with pytest.raises(modules.authorization.AccessDenied):
+                await modules.services._handle_add_food(
+                    hass, call_for('u1', {'subject': 'u1', 'food_name': 'Eigenbau',
+                                          'calories': 10, 'protein': 1, 'carbs': 2, 'fat': 0}))
+            assert await fetchall(rt, "SELECT COUNT(*) FROM food_db WHERE name='eigenbau'") == [(0,)]
+            # Under auto-trust the shared persistent catalog grows.
+            rt.authorizer = modules.authorization.Authorizer(
+                modules.authorization.PersistentIdentities(rt),
+                modules.authorization.PersistentGrants(rt),
+                auto_trust=rt._auto_trust_identity)
+            await modules.services._handle_add_food(
+                hass, call_for('u1', {'subject': 'u1', 'food_name': 'Eigenbau',
+                                      'calories': 10, 'protein': 1, 'carbs': 2, 'fat': 0}))
+            # Re-adding updates in place (ON CONFLICT), never duplicates.
+            await modules.services._handle_add_food(
+                hass, call_for('u1', {'subject': 'u1', 'food_name': 'Eigenbau',
+                                      'calories': 20, 'protein': 1, 'carbs': 2, 'fat': 0}))
+            found = await fetchall(rt, "SELECT calories FROM food_db WHERE name='eigenbau'")
+            assert found == [(20.0,)]
+        finally:
+            await rt.close()
+    asyncio.run(run())
+
+
+def test_capabilities_provisions_on_first_contact(modules, tmp_path):
+    async def run():
+        rt = modules.runtime.Runtime(str(tmp_path / 'caps.db'), str(tmp_path))
+        await rt.open()
+        users = {'u1': NS(is_active=True, groups=[], name='User One')}
+        hass = make_hass(users)
+        try:
+            result = await rt.application.execute(hass, NS(user_id='u1'), None, 'capabilities')
+            assert 'data' in result, result
+            assert result['data']['subject'] == 'u1'
+            # capabilities reports scopes that v1 operations actually map to;
+            # grants:manage has no operation mapping, so it never appears here.
+            assert set(result['data']['scopes']) == set(modules.authorization.AUTO_TRUST_HUMAN_SCOPES) - {'grants:manage'}
+            assert 'goals_change' not in result['data']['operations']
+            assert await lane(rt, 'u1') == [('u1', 'u1', 'bound')]
+            # Unknown actors still get a non-disclosing error, no lane.
+            result = await rt.application.execute(hass, NS(user_id='ghost'), None, 'capabilities')
+            assert result['error']['code'] == 'forbidden'
+            assert await lane(rt, 'ghost') == []
+        finally:
+            await rt.close()
+    asyncio.run(run())

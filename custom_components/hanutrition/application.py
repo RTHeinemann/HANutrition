@@ -46,7 +46,7 @@ class Application:
                 require(isinstance(operation,str) and operation in READS.keys()|WRITES.keys()|{'capabilities'})
                 if operation=='capabilities':
                     require(not payload)
-                    identity=await rt.worker(rt.db.identity,actor)
+                    identity=await rt.trust_identity(hass,actor)
                     user=await hass.auth.async_get_user(actor) if actor else None
                     if not user or not user.is_active or not identity or not identity.enabled:raise AccessDenied()
                     target=subject or identity.subject

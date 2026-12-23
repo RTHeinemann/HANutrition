@@ -25,6 +25,12 @@ OPERATIONS = {
     "goals_change": "goals:write", "diary_delete": "diary:delete",
 }
 
+# Scopes granted to a human identity created by HAGym-parity auto-trust.
+# Deliberately identical to the human onboarding set in api.py; goals:write
+# stays ungranted there and here (no v1 operation exposes it).
+AUTO_TRUST_HUMAN_SCOPES = frozenset({'diary:read', 'diary:write', 'diary:delete',
+                                      'foods:read', 'foods:write', 'grants:manage'})
+
 
 @dataclass(frozen=True)
 class Identity:
@@ -76,9 +82,15 @@ class MemoryGrants:
 
 
 class Authorizer:
-    def __init__(self, identities: IdentityStore, grants: GrantStore):
+    def __init__(self, identities: IdentityStore, grants: GrantStore, auto_trust=None):
         self.identities = identities
         self.grants = grants
+        # HAGym-parity hook, called only while the actor has no identity yet:
+        # callable(hass, actor, user) -> Identity | None. The hook owns the
+        # trust decision (active, non-read-only, non-system users only) and
+        # provisions a persistent identity for the caller's OWN subject. The
+        # normal scope/subject/grant checks below still apply afterwards.
+        self.auto_trust = auto_trust
 
     async def authorize(self, hass, actor, subject, operation):
         scope = OPERATIONS.get(operation)
@@ -86,6 +98,8 @@ class Authorizer:
             raise AccessDenied()
         user = await hass.auth.async_get_user(actor)
         identity = await resolved(self.identities.get(actor))
+        if identity is None and self.auto_trust is not None:
+            identity = await resolved(self.auto_trust(hass, actor, user))
         if (user is None or not user.is_active or identity is None
                 or not identity.enabled or identity.kind not in {"human", "technical"}
                 or scope not in identity.scopes):

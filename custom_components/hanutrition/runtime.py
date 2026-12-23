@@ -22,9 +22,38 @@ class Runtime:
         self.lock = asyncio.Lock()
         self.loaded = False
         self.closed = False
-        self.authorizer = Authorizer(PersistentIdentities(self), PersistentGrants(self))
+        self.authorizer = Authorizer(PersistentIdentities(self), PersistentGrants(self),
+                                     auto_trust=self._auto_trust_identity)
         self.catalog = CatalogService(self)
         self.application = Application(self)
+
+    async def _auto_trust_identity(self, hass, actor, user):
+        """HAGym-parity trust hook: every active, non-read-only, non-system
+        user owns exactly one deterministic diary lane (subject = HA user id).
+        Never provisions for unknown/inactive/system users and never rebinds
+        an existing identity; the normal scope/subject/grant checks then apply.
+        """
+        from .authorization import AUTO_TRUST_HUMAN_SCOPES, Identity
+        if user is None or not getattr(user, 'is_active', False):
+            return None
+        if getattr(user, 'system_generated', False):
+            return None
+        if any(group.id == 'system-read-only' for group in (getattr(user, 'groups', None) or [])):
+            return None
+        name = getattr(user, 'name', None) or actor
+        provisioned = await self.worker(self.db.auto_provision_human, actor, name)
+        if provisioned is False:
+            return await self.worker(self.db.identity, actor)
+        return Identity('human', actor, frozenset(AUTO_TRUST_HUMAN_SCOPES), True)
+
+    async def trust_identity(self, hass, actor):
+        """HAGym-parity identity resolution: provisions the caller's own lane
+        on first trusted contact; plain lookup when auto-trust is off or the
+        caller is ineligible."""
+        if self.authorizer.auto_trust is None or not actor:
+            return await self.worker(self.db.identity, actor)
+        user = await hass.auth.async_get_user(actor)
+        return await self.authorizer.auto_trust(hass, actor, user)
 
     async def worker(self, fn, *args):
         future = asyncio.get_running_loop().run_in_executor(self.executor, fn, *args)

@@ -125,9 +125,25 @@ async def _handle_log_meal(hass, call):
 
 async def _handle_add_food(hass, call):
     # Legacy catalog has no ownership. Authorization alone cannot make it private.
+    # HAGym parity: under auto-trust the caller is an authenticated, trusted
+    # human, so add_food extends the shared persistent food_db catalog
+    # (global, like the HAGym exercise database). Without auto-trust the
+    # P1.2 lock stays.
     from .authorization import AccessDenied
+    runtime = hass.data.get(DOMAIN, {}).get("runtime")
+    trusted = runtime is not None and runtime.authorizer.auto_trust is not None
     def work(db, row):
-        raise AccessDenied()
+        if not trusted:
+            raise AccessDenied()
+        data = call.data
+        name = str(data.get("food_name", "")).strip()
+        if not name:
+            from homeassistant.exceptions import HomeAssistantError
+            raise HomeAssistantError("HANutrition: food_name_required")
+        serving_g = data.get("serving_g")
+        return db.add_food_to_db(name, data.get("calories", 0), data.get("protein", 0),
+                                 data.get("carbs", 0), data.get("fat", 0),
+                                 serving_g=100 if serving_g is None else serving_g)
     await _execute(hass, call, "add_food", work)
 
 

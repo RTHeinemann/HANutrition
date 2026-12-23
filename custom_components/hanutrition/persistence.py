@@ -99,6 +99,29 @@ class Repository:
         scopes = frozenset(r[0] for r in c.execute('SELECT scope FROM identity_scopes WHERE actor_id=?',(actor,)))
         return Identity(row['kind'],row['subject_id'],scopes,bool(row['enabled']))
 
+    @atomic
+    def auto_provision_human(self, actor, name):
+        """HAGym-parity auto-trust: bind a calling HA user to their own subject.
+
+        Creates the missing identity only; never rebinds, enables or replaces
+        an existing one. The subject id IS the caller's HA user id, so every
+        trusted human owns exactly one deterministic, unclaimable diary lane.
+        """
+        from .authorization import AUTO_TRUST_HUMAN_SCOPES, OPERATIONS
+        if not actor or not AUTO_TRUST_HUMAN_SCOPES <= frozenset(OPERATIONS.values()):
+            raise ValueError('Invalid auto-trust identity')
+        c = self.get_connection()
+        if c.execute('SELECT 1 FROM identities WHERE actor_id=?',(actor,)).fetchone():
+            return False
+        legacy_user_id = c.execute('INSERT INTO users(name) VALUES(?)',(name,)).lastrowid
+        c.execute("INSERT INTO subjects(id,ha_user_id,legacy_user_id,status) VALUES(?,?,?,'bound')",
+                  (actor, actor, legacy_user_id))
+        c.execute("INSERT INTO identities VALUES(?,?,?,1)",(actor,'human',actor))
+        c.executemany('INSERT INTO identity_scopes VALUES(?,?)',[(actor,s) for s in sorted(AUTO_TRUST_HUMAN_SCOPES)])
+        c.execute("INSERT INTO audit_events(subject_id,operation,object_id,result) VALUES(?,'identity:auto_trust',?,'ok')",
+                  (actor,actor))
+        return True
+
     def subject_row(self, subject):
         row = self.get_connection().execute("SELECT legacy_user_id FROM subjects WHERE id=? AND status='bound'",(subject,)).fetchone()
         return row[0] if row else None
