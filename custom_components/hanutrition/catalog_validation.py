@@ -86,6 +86,7 @@ SHAPES={
  'duplicate':({'food'},set()),
  'review':({'food','expected_version','values','evidence'},set()),
  'portion_quantity':({'food','revision','portion_id'},{'multiplier'}),
+ 'set_image':({'food','data_base64','mime_type'},set()),
 }
 
 

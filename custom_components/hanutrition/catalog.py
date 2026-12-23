@@ -158,6 +158,27 @@ class CatalogRepository:
         data['personal']=dict(favorite=bool(pref['favorite']) if pref else False,aliases=json.loads(pref['aliases_json']) if pref else [],portions=self._personal_portions(pref,r['id']) if pref else [])
         return data
 
+    def catalog_set_image(self, subject, food, data_base64, mime_type):
+        import base64
+        from pathlib import Path
+        ext={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'}.get(mime_type)
+        require(ext is not None)
+        try: data=base64.b64decode(data_base64, validate=True)
+        except Exception: raise CatalogError('validation_error')
+        require(0 < len(data) <= 2 * 1024 * 1024)
+        current=self.catalog_get(subject, food)
+        directory=Path(self.db_dir) / 'food-images'
+        directory.mkdir(parents=True, exist_ok=True)
+        target=directory / f"{food}.{ext}"
+        target.write_bytes(data)
+        for stale in directory.glob(f'{food}.*'):
+            if stale != target: stale.unlink()
+        url=f'/hanutrition-food-images/{food}.{ext}'
+        c=self.get_connection()
+        c.execute('INSERT INTO food_images(revision_id,image_url) VALUES(?,?) ON CONFLICT(revision_id) DO UPDATE SET image_url=excluded.image_url',(current['revision_id'], url))
+        c.commit()
+        return dict(food_id=food, revision_id=current['revision_id'], image_url=url)
+
     @atomic
     def catalog_create(self, subject, name, nutrients, *, basis=100, unit='g', portions=(), metadata=None, category=None, provenance='manual'):
         validate_request('create',dict(name=name,nutrients=nutrients,basis=basis,unit=unit,portions=portions,metadata=metadata,category=category,provenance=provenance))
