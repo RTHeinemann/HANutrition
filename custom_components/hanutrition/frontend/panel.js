@@ -190,18 +190,11 @@ class HANutritionPanel extends HTMLElement{
   if(candidates.length>1&&fold)return fold==='earlier'?candidates[0]:candidates[candidates.length-1];
   throw Error(candidates.length?'Doppelte Uhrzeit: erstes oder zweites Auftreten wählen.':'Diese Uhrzeit existiert in der HA-Zeitzone nicht.');
  }
- async pendingDeletions(){
-  if(!this.operations?.includes('diary/pending_deletions'))return;
-  const {proposals}=await this.api('diary/pending_deletions');
-  const section=document.createElement('section');section.id='pending-deletions';this._pendingSection=section;section.innerHTML='<h2>Offene Löschvorschläge</h2><p>Entscheidung durch angemeldeten Menschen. Historie bleibt erhalten.</p>';this.root.append(section);
-  for(const proposal of proposals){const article=document.createElement('article');article.dataset.proposalId=proposal.proposal_id;article.innerHTML=`<strong>${esc(proposal.entry.name)}</strong><p>${fmt(proposal.entry.quantity)} ${esc(proposal.entry.unit)} · ${esc(proposal.entry.local_date)}</p><p>Anfragende Identität: ${esc(proposal.requester.actor_id)}</p><p>Ablauf: ${esc(new Date(proposal.expires_at).toLocaleString('de-DE',{timeZone:this.zone}))} (${esc(this.zone)})</p><small>Vorschlag: ${esc(proposal.proposal_id)}</small><div class="row"><button class="confirm danger">Verbindlich entfernen</button><button class="reject">Ablehnen</button></div>`;section.append(article);if(proposal.can_confirm===false){const b=article.querySelector('.confirm');b.disabled=true;b.dataset.unavailable='true';const reason=document.createElement('p');reason.textContent='Anfragende Identität nicht mehr berechtigt – nur Ablehnen möglich.';article.append(reason);}for(const [selector,op] of [['.confirm','confirm_delete'],['.reject','reject_delete']])article.querySelector(selector).onclick=()=>this.guard(async()=>{await this.api('diary/'+op,{proposal_id:proposal.proposal_id},true);await this.load();this.message(op==='confirm_delete'?'Vorschlag bestätigt.':'Vorschlag abgelehnt.');});}
- }
  async diary(){
   const [summary,list]=await Promise.all([this.api('diary/day_summary',{local_date:this.date}),this.api('diary/list',{start_date:this.date,end_date_exclusive:this.nextDate(this.date,1),limit:200})]);
   this._diary={summary,list};
   if(!this.expanded||this.expanded.date!==this.date){const first=['breakfast','lunch','dinner','snack'].find(m=>list.entries.some(x=>x.meal_type===m));this.expanded={date:this.date,set:new Set([first||'breakfast'])};}
   this.renderDiary();
-  await this.pendingDeletions();
   if(list.has_more){const p=document.createElement('p');p.className='hint';p.textContent='Mehr als 200 Einträge: weitere Einträge über die paginierte API verfügbar.';this.root.append(p);}
  }
  renderDiary(){
@@ -239,7 +232,6 @@ class HANutritionPanel extends HTMLElement{
      <div id="meal-${meal}" ${open?'':'hidden'}>${stats}${rows}
      <button class="link" data-add="${meal}">${icon('plus',16)}Zum ${meal==='snack'?'Snack':DE[meal]} hinzufügen</button></div></section>`;
   }).join('');
-  const pending=this._pendingSection;this._pendingSection=null;
   this.root.innerHTML=`<div class="row diary-title"><h2>Tagesübersicht</h2><span class="caption" title="Die Vollständigkeit des Tages ist noch nicht bestätigt.">${icon('clock',15)}${esc(statusText)}</span></div>
    <div class="overview">
     <div class="chart">${ring(['protein','fat','carbohydrate_available'].map(k=>[ratio(k),`var(${macroVar(k)})`]))}<div class="center">${icon('flame',26)}<strong>${fmt1(dayTotals.energy_kcal)}</strong>kcal</div></div>
@@ -258,7 +250,6 @@ class HANutritionPanel extends HTMLElement{
   this.root.querySelectorAll('.mealToggle').forEach(btn=>btn.onclick=()=>{const key=btn.dataset.key;if(this.expanded.set.has(key))this.expanded.set.delete(key);else this.expanded.set.add(key);this.renderDiary();this.root.querySelector('[data-key="'+key+'"]')?.focus({preventScroll:true});});
   this.root.querySelectorAll('[data-add]').forEach(btn=>btn.onclick=()=>{this.targetMeal=btn.dataset.add;this.view='search';this.guard(()=>this.load());});
   this.root.querySelectorAll('[data-edit]').forEach(btn=>btn.onclick=()=>{const entry=this._diaryEntries.get(btn.dataset.edit);if(entry)this.guard(()=>this.editEntry(entry));});
-  if(pending)this.root.append(pending);
  }
  explainDay(dayTotals,macroEnergy,macroTotal){
   const dialog=document.createElement('dialog');
