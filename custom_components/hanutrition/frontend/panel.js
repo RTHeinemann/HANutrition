@@ -220,7 +220,7 @@ class HANutritionPanel extends HTMLElement{
  async diary(){
   const [summary,list]=await Promise.all([this.api('diary/day_summary',{local_date:this.date}),this.api('diary/list',{start_date:this.date,end_date_exclusive:this.nextDate(this.date,1),limit:200})]);
   this._diary={summary,list};
-  if(!this.expanded||this.expanded.date!==this.date){const first=['breakfast','lunch','dinner','snack'].find(m=>list.entries.some(x=>x.meal_type===m));this.expanded={date:this.date,set:new Set([first||'breakfast'])};}
+  if(!this.expanded||this.expanded.date!==this.date){this.expanded={date:this.date,set:new Set()};}
   this.renderDiary();
   if(list.has_more){const p=document.createElement('p');p.className='hint';p.textContent='Mehr als 200 Einträge: weitere Einträge über die paginierte API verfügbar.';this.root.append(p);}
  }
