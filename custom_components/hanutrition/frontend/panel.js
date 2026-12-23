@@ -45,8 +45,8 @@ class HANutritionPanel extends HTMLElement{
 .diary-card h2{font-size:17px;letter-spacing:-.35px;line-height:1.3;margin:0}
 .diary-card .date{border:1px solid var(--line);border-radius:11px;margin-left:auto;position:relative;font-size:13px;display:flex;align-items:center;height:36px}
 .diary-card .date button{min-width:33px;min-height:36px;padding:0;display:inline-flex;align-items:center;justify-content:center}.diary-card .date button:hover{background:var(--soft)}
-.diary-card .date label{position:relative;display:flex;align-items:center;gap:7px;padding:0 8px;height:36px;font-weight:600;cursor:pointer;flex-direction:row;margin:0}
-.diary-card .date input{position:absolute;inset:0;opacity:0;width:100%;height:100%;padding:0;cursor:pointer;min-height:0;border:0}
+.diary-card .date label{position:relative;display:flex;align-items:center;gap:7px;padding:0 5px;height:36px;font-weight:600;cursor:pointer;flex-direction:row;margin:0}
+.diary-card .date input{position:absolute;inset:0;opacity:0;width:100%;height:100%;padding:0;cursor:pointer;min-height:0;border:0}.diary-card .date input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;cursor:pointer}
 .diary-card .date label:focus-within{outline:2px solid var(--outline);border-radius:6px}
 .diary-card #today{font-size:13px;color:var(--green);padding:0 6px;min-height:36px}
 .diary-card .row{display:flex;align-items:center;gap:8px}
@@ -167,11 +167,11 @@ class HANutritionPanel extends HTMLElement{
 .diary-card .catalog .iconBtn[data-select]{color:var(--green)}
 .diary-card .catalog .blank{padding:18px;text-align:center;color:var(--muted)}
 @media(max-width:564px){.diary-card .catalog h2{font-size:16px}.diary-card .catalog .food{gap:6px}.diary-card .catalog .food strong{font-size:13px}.diary-card .catalog .food .muted{font-size:11px}.diary-card .catalog .iconBtn{width:28px}}
-</style><main><article class="card diary-card"><div class="diary-top"><img class="brand" src="/hanutrition-brand/icon.png" alt=""><h1>Ernährung</h1><div class="date"><button id="prev" aria-label="Vortag">${icon('prev',16)}</button><label>${icon('calendar',16)}<span id="day-label">${this.date&&this.date===today?'Heute, ':''}${dateText}</span><input id="day" type="date" value="${esc(this.date||'')}" aria-label="Datum auswählen"></label><button id="next" aria-label="Folgetag">${icon('next',16)}</button></div><button id="today" ${this.date!==today?'':'hidden'}>Heute</button></div><nav>${['diary','search','own'].map(v=>`<button data-view="${v}" aria-current="${this.view===v}">${v==='diary'?DE[v]:`<span class="wide">${DE[v]}</span><span class="small">${v==='search'?'Lebensmittel':'Eigene'}</span>`}</button>`).join('')}</nav><p id="status" role="status" aria-live="polite"></p><section id="content"></section></article></main>`;
+</style><main><article class="card diary-card"><div class="diary-top"><img class="brand" src="/hanutrition-brand/icon.png" alt=""><h1>Ernährung</h1><div class="date"><button id="prev" aria-label="Vortag">${icon('prev',16)}</button><label><span id="calendar">${icon('calendar',16)}</span><span id="day">${this.date&&this.date===today?'Heute, ':''}${dateText}</span><input type="date" id="date" value="${esc(this.date||'')}" min="0001-01-01" max="9999-12-31" aria-label="Datum auswählen"></label><button id="next" aria-label="Folgetag">${icon('next',16)}</button></div><button id="today" ${this.date!==today?'':'hidden'}>Heute</button></div><nav>${['diary','search','own'].map(v=>`<button data-view="${v}" aria-current="${this.view===v}">${v==='diary'?DE[v]:`<span class="wide">${DE[v]}</span><span class="small">${v==='search'?'Lebensmittel':'Eigene'}</span>`}</button>`).join('')}</nav><p id="status" role="status" aria-live="polite"></p><section id="content"></section></article></main>`;
   this.root=this.shadowRoot.querySelector('#content');this.shadowRoot.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{this.view=b.dataset.view;this.guard(()=>this.load());});
   for(const [id,n] of [['prev',-1],['next',1]]){const b=this.shadowRoot.querySelector('#'+id);if(b)b.onclick=()=>{this.date=this.nextDate(this.date,n);this.guard(()=>this.load());};}
   const tb=this.shadowRoot.querySelector('#today');if(tb)tb.onclick=()=>{this.date=today;this.guard(()=>this.load());};
-  const di=this.shadowRoot.querySelector('#day');if(di)di.onchange=e=>{this.date=e.target.value;this.guard(()=>this.load());};
+  const di=this.shadowRoot.querySelector('#date');if(di)di.onchange=e=>{this.date=e.target.value;this.guard(()=>this.load());};
  }
  async guard(fn){this.shadowRoot.querySelectorAll('button').forEach(b=>b.disabled=true);try{await fn();}catch(e){this.shadowRoot.querySelector('#status').textContent=e.message;}finally{this.shadowRoot.querySelectorAll('button').forEach(b=>b.disabled=b.dataset.unavailable==='true');}}
  message(text){this.shadowRoot.querySelector('#status').textContent=text;}
