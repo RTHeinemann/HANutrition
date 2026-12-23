@@ -251,3 +251,32 @@ def test_f08_unreviewed_numeric_legacy_value_has_no_consumption(db):
     s=owner(db);f,r=db.create_food(s,'Numeric legacy',{'protein':n(16,status='legacy_unverified')})
     db.book_snapshot(s,'alice',r,250,'2026-12-21')
     assert tuple(db.get_connection().execute('SELECT consumed_scaled,status FROM diary_snapshot_nutrients').fetchone())==(None,'legacy_unverified')
+
+
+def test_image_url_and_micronutrients_roundtrip(db):
+    s = owner(db)
+    values = {
+        'energy_kcal': n(107, 'energy_kcal'),
+        'protein': n(20, 'protein'),
+        'fiber': n(0.5, 'fiber'),
+        'sodium': dict(value=904, unit='mg', definition='sodium', status='estimated', method='Open Food Facts (public API)'),
+        'vitamin_c': dict(value=12, unit='mg', definition='vitamin_c', status='estimated', method='Open Food Facts (public API)'),
+        'calcium': dict(value=120, unit='mg', definition='calcium', status='estimated', method='Open Food Facts (public API)'),
+    }
+    f, r = db.catalog_create(s, 'Testschinken', values,
+                             metadata={'barcode': '4000582309993', 'brand': 'Herta',
+                                       'image_url': 'https://images.example.invalid/front.jpg'},
+                             provenance='open_food_facts')
+    item = db.catalog_get(s, f)
+    assert item['image_url'] == 'https://images.example.invalid/front.jpg'
+    assert item['nutrients']['vitamin_c'] == dict(value=Decimal('12'), unit='mg', status='estimated',
+                                                  definition='vitamin_c', method='Open Food Facts (public API)', legacy_exact=None)
+    assert item['nutrients']['sodium']['value'] == Decimal('904')
+    assert item['nutrients']['sodium']['unit'] == 'mg'
+    # Revision ohne Metadata übergibt image_url weiter
+    new = db.revise_food(f, 1, 'Testschinken', values)
+    row = db.get_connection().execute('SELECT image_url FROM food_images WHERE revision_id=?', (new,)).fetchone()
+    assert row[0] == 'https://images.example.invalid/front.jpg'
+    # Suche liefert Thumbnail-URL mit
+    result = db.catalog_search(s, 'Testschinken')
+    assert result['candidates'][0]['image_url'] == 'https://images.example.invalid/front.jpg'

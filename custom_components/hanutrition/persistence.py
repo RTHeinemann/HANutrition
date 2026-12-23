@@ -167,13 +167,15 @@ class Repository:
 
     def _food_revision(self, food, revision, version, name, nutrients, basis, unit, provider, license, provenance, metadata=None, basis_status='known'):
         metadata = metadata or {}
-        fields = ('external_id','source_revision','source_url','retrieved_at','brand','barcode','normalization_version')
+        fields = ('external_id','source_revision','source_url','retrieved_at','brand','barcode','image_url','normalization_version')
         if set(metadata) - set(fields):
             raise ValueError('Unknown provenance metadata')
         c = self.get_connection()
         c.execute('INSERT INTO food_revisions(id,food_id,revision,name,basis_scaled,basis_unit,provider,license,provenance,external_id,source_revision,source_url,retrieved_at,brand,barcode,normalization_version,basis_status) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
                   (revision,food,version,name,scaled(basis,positive=True,maximum='1000000'),unit,provider,license,provenance,
-                   *(metadata.get(field,'1' if field=='normalization_version' else None) for field in fields),basis_status))
+                   *(metadata.get(field,'1' if field=='normalization_version' else None) for field in fields if field!='image_url'),basis_status))
+        if metadata.get('image_url'):
+            c.execute('INSERT OR REPLACE INTO food_images(revision_id,image_url) VALUES(?,?)',(revision,metadata['image_url']))
         for code, item in nutrients.items():
             value,status,definition,nutrient_unit = item['value'],item['status'],item['definition'],item['unit']
             if (status=='missing' and value is not None) or (status in {'known','estimated'} and value is None):
@@ -188,7 +190,7 @@ class Repository:
         if old is None:
             raise ValueError('Version conflict')
         revision=uid()
-        self._food_revision(food,revision,expected_version+1,name,nutrients,Decimal(old['basis_scaled'])/1000 if basis is None else basis,old['basis_unit'] if unit is None else unit,old['provider'],old['license'],old['provenance'],{**{field:old[field] for field in ('external_id','source_revision','source_url','retrieved_at','brand','barcode','normalization_version')},**(metadata or {})},basis_status=old['basis_status'])
+        self._food_revision(food,revision,expected_version+1,name,nutrients,Decimal(old['basis_scaled'])/1000 if basis is None else basis,old['basis_unit'] if unit is None else unit,old['provider'],old['license'],old['provenance'],{**{field:old[field] for field in ('external_id','source_revision','source_url','retrieved_at','brand','barcode','normalization_version')},**({'image_url':c.execute('SELECT image_url FROM food_images WHERE revision_id=?',(old['id'],)).fetchone()[0]} if c.execute('SELECT 1 FROM food_images WHERE revision_id=?',(old['id'],)).fetchone() else {}),**(metadata or {})},basis_status=old['basis_status'])
         self._copy_portions(old['id'],revision,portions,unit or old['basis_unit'])
         detail=c.execute('SELECT * FROM food_revision_details WHERE revision_id=?',(old['id'],)).fetchone()
         if category is ...:

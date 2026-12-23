@@ -138,6 +138,8 @@ class CatalogRepository:
         if not r: raise CatalogError('not_found')
         data={k:r[k] for k in ('id','food_id','revision','name','brand','barcode','provider','external_id','source_revision','source_url','license','provenance','retrieved_at','created_at','basis_status','normalization_version')}
         data.update(revision_id=data.pop('id'),version=header['current_revision'],archived=header['deleted_at'] is not None,basis={'quantity':Decimal(r['basis_scaled'])/1000,'unit':r['basis_unit']},visibility=header['visibility'])
+        image_row=c.execute('SELECT image_url FROM food_images WHERE revision_id=?',(r['id'],)).fetchone()
+        data['image_url']=image_row[0] if image_row else None
         if header['visibility']!='public_import':
             data['owner']={'subject_id':header['owner_subject_id'],'is_self':header['owner_subject_id']==subject}
         data['nutrients']={n['code']:dict(value=None if n['value_scaled'] is None else Decimal(n['value_scaled'])/1000,unit=n['unit'],status=n['status'],definition=n['definition'],method=n['method'],legacy_exact=n['legacy_exact']) for n in c.execute('SELECT * FROM food_nutrients WHERE food_revision_id=?',(r['id'],))}
@@ -353,10 +355,11 @@ class CatalogRepository:
         # Only authorized lightweight rows enter ranking. Details are loaded by get
         # after an explicit selection, never N+1 for the entire catalog.
         rows=c.execute("""WITH visible AS NOT MATERIALIZED (
-          SELECT f.id food_id,r.id revision_id,r.revision,r.name,r.brand,r.barcode,
+          SELECT f.id food_id,r.id revision_id,r.revision,r.name,r.brand,r.barcode,fi.image_url,
                  f.visibility,f.owner_subject_id,coalesce(p.favorite,0) favorite,
                  p.aliases_json
           FROM foods f JOIN food_revisions r ON r.food_id=f.id AND r.revision=f.current_revision
+          LEFT JOIN food_images fi ON fi.revision_id=r.id
           LEFT JOIN food_preferences p ON p.food_id=f.id AND p.subject_id=:subject
           WHERE f.deleted_at IS NULL
           AND EXISTS(SELECT 1 FROM subjects WHERE id=:subject AND status='bound')
@@ -372,7 +375,7 @@ class CatalogRepository:
           dict(subject=subject,query=query,favorites=int(favorites),limit=limit,offset=offset)).fetchall()
         result=[]
         for row in rows:
-            item={k:row[k] for k in ('food_id','revision_id','revision','name','brand','barcode','visibility')}
+            item={k:row[k] for k in ('food_id','revision_id','revision','name','brand','barcode','image_url','visibility')}
             item['personal']={'favorite':bool(row['favorite'])}
             if row['visibility']!='public_import':item['owner']={'subject_id':row['owner_subject_id'],'is_self':row['owner_subject_id']==subject}
             result.append(item)

@@ -31,7 +31,7 @@ def numeric(value, positive=False, maximum='1000000000'):
 
 def metadata_valid(value):
     if value is None: return
-    fields={'external_id','source_revision','source_url','retrieved_at','brand','barcode','normalization_version'}
+    fields={'external_id','source_revision','source_url','retrieved_at','brand','barcode','image_url','normalization_version'}
     require(isinstance(value,dict) and set(value)<=fields)
     for key,item in value.items():
         require(item is None or isinstance(item,str))

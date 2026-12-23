@@ -25,6 +25,8 @@ CREATE TABLE IF NOT EXISTS food_revisions(
  source_revision TEXT, source_url TEXT, license TEXT, provenance TEXT NOT NULL,
  brand TEXT, barcode TEXT, normalization_version TEXT NOT NULL DEFAULT '1',
  retrieved_at TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(food_id,revision));
+CREATE TABLE IF NOT EXISTS food_images(
+ revision_id TEXT PRIMARY KEY REFERENCES food_revisions(id), image_url TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS food_nutrients(
  food_revision_id TEXT REFERENCES food_revisions(id), code TEXT NOT NULL, unit TEXT NOT NULL, definition TEXT NOT NULL,
  value_scaled INTEGER CHECK(value_scaled IS NULL OR (typeof(value_scaled)='integer' AND value_scaled>=0 AND value_scaled<=1000000000000)),

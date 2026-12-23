@@ -142,6 +142,9 @@ class NutritionDatabase(DiaryRepository, CatalogRepository, Repository):
     def _catalog_indexes(self):
         # Optional non-unique accelerators only: no changed logical schema,
         # constraints or version contract. Admission always precedes DDL.
+        # food_images is an additive side table (no version contract): create
+        # it idempotently so DBs opened by pre-image code also get it.
+        self._conn.execute('CREATE TABLE IF NOT EXISTS food_images(revision_id TEXT PRIMARY KEY REFERENCES food_revisions(id), image_url TEXT NOT NULL)')
         self._conn.execute('CREATE INDEX IF NOT EXISTS catalog_barcode ON food_revisions(barcode,food_id,revision)')
         self._conn.execute('CREATE INDEX IF NOT EXISTS catalog_visibility ON foods(visibility,deleted_at,owner_subject_id)')
 
