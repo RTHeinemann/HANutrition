@@ -44,7 +44,7 @@ class HANutritionPanel extends HTMLElement{
 .diary-card h1{font-size:21px;letter-spacing:-.55px;line-height:1.25;margin:0}
 .diary-card h2{font-size:17px;letter-spacing:-.35px;line-height:1.3;margin:0}
 .diary-card .date{border:1px solid var(--line);border-radius:11px;margin-left:auto;position:relative;font-size:13px;display:flex;align-items:center;height:36px}
-.diary-card .date button{min-width:33px;min-height:36px;padding:0;display:inline-flex;align-items:center;justify-content:center}.diary-card .date button:hover{background:var(--soft)}
+.diary-card .date button{min-width:33px;min-height:36px;padding:0;display:inline-flex;align-items:center;justify-content:center;gap:6px;font-weight:600;border:0;border-radius:10px;background:transparent;color:inherit;touch-action:manipulation}.diary-card .date button:hover{background:var(--soft)}
 .diary-card .date label{position:relative;display:flex;align-items:center;gap:7px;padding:0 5px;height:36px;font-weight:600;cursor:pointer;flex-direction:row;margin:0}
 .diary-card .date input{position:absolute;inset:0;opacity:0;width:100%;height:100%;padding:0;cursor:pointer;min-height:0;border:0}.diary-card .date input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;cursor:pointer}
 .diary-card .date label:focus-within{outline:2px solid var(--outline);border-radius:6px}
