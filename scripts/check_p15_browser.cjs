@@ -59,6 +59,9 @@ const assert = require('assert');
   await p.locator('.nutrient[data-tip]').first().click();
   assert.strictEqual(await p.locator('.goalTip:not([hidden])').count(), 1);
   assert(await p.locator('.goalTip:not([hidden])').first().innerText().then(t => t.includes('2.000')));
+  // Covered goal lines turn white so they stay visible on dark bars.
+  await p.evaluate((el) => { el._diary.summary.metrics.protein.known_sum = 200; el.renderDiary(); });
+  assert.strictEqual(await p.locator('.goalLine.light').count(), 1);
   await p.getByRole('button', { name: 'Mein Proteinquark bearbeiten', exact: true }).click();
   await p.locator('[name="quantity"]').fill('125');
   await p.getByRole('button', { name: 'Korrektur speichern', exact: true }).click();
