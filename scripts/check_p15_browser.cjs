@@ -49,6 +49,16 @@ const assert = require('assert');
   assert.strictEqual(await p.locator('.overview .chart').count(), 0);
   await p.locator('[data-diary-view="macros"]').click();
   assert.strictEqual(await p.locator('.overview .chart').count(), 1);
+  // Goal bars: seed a range + a minimum goal, reload the diary, expect band + lines and a tap tip.
+  await p.evaluate(async (el) => {
+    await el.api('goals/set', { valid_from: '2026-12-19', values: { energy_kcal: { mode: 'range', minimum: 2000, maximum: 2400 }, protein: { mode: 'minimum', minimum: 140 } } }, true);
+    await el.diary();
+  });
+  assert.strictEqual(await p.locator('.goalBand').count(), 1);
+  assert.strictEqual(await p.locator('.goalLine').count(), 3);
+  await p.locator('.nutrient[data-tip]').first().click();
+  assert.strictEqual(await p.locator('.goalTip:not([hidden])').count(), 1);
+  assert(await p.locator('.goalTip:not([hidden])').first().innerText().then(t => t.includes('2.000')));
   await p.getByRole('button', { name: 'Mein Proteinquark bearbeiten', exact: true }).click();
   await p.locator('[name="quantity"]').fill('125');
   await p.getByRole('button', { name: 'Korrektur speichern', exact: true }).click();

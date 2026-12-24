@@ -68,7 +68,7 @@ class HANutritionPanel extends HTMLElement{
 .diary-card .nutrient .row{gap:8px;font-size:13px;font-weight:550}
 .diary-card .nutrient strong{margin-left:auto;font-size:15px;font-weight:650;letter-spacing:-.3px}
 .diary-card .nutrient .percent{color:var(--muted);min-width:40px;text-align:right;font-size:13px}
-.diary-card .track{background:var(--soft);height:7px;border-radius:4px;overflow:hidden;margin-top:6px}
+.diary-card .track{background:var(--soft);height:7px;border-radius:4px;overflow:hidden;margin-top:6px;position:relative}
 .diary-card .segmented{display:flex;gap:2px;background:var(--soft);border-radius:11px;padding:3px;margin:10px 0 2px}
 .diary-card .segmented button{flex:1;border:0;background:transparent;color:var(--muted);border-radius:8px;min-height:34px;font-size:13px;font-weight:550;padding:0 6px}
 .diary-card .segmented button[aria-pressed="true"]{background:var(--green);color:#fff;box-shadow:0 1px 3px #00332526}
@@ -190,6 +190,13 @@ class HANutritionPanel extends HTMLElement{
 .diary-card .overview.extra{grid-template-columns:1fr 1fr;align-items:start}
 .diary-card .overview.extra .nutrient .wide{display:inline}
 .diary-card .extraCol{min-width:0}
+.diary-card .goalBand{position:absolute;top:0;bottom:0;background:rgba(7,110,81,.20);z-index:1}
+.diary-card .goalLine{position:absolute;top:0;bottom:0;width:2px;background:var(--green,#076e51);transform:translateX(-1px);z-index:2}
+.diary-card .nutrient[data-tip]{cursor:pointer}
+.diary-card .nutrient[data-tip]:focus-visible{outline:2px solid var(--outline);outline-offset:2px;border-radius:8px}
+.diary-card .goalTip{margin-top:6px;font-size:12px;color:var(--secondary-text-color,#586e74);background:var(--panel,#f4f8f7);border:1px solid var(--line,#dce6e6);border-radius:8px;padding:5px 9px;display:inline-block}
+.diary-card .goalTip[hidden]{display:none}
+.diary-card .track i{z-index:0}
 </style><main><article class="card diary-card"><div class="diary-top"><button type="button" class="brand-btn" id="ha-sidebar" aria-label="Home-Assistant-Menü öffnen"><img class="brand" src="/hanutrition-brand/icon.png" alt=""></button><h1>Ernährung</h1><div class="date"><button id="prev" aria-label="Vortag">${icon('prev',16)}</button><label><span id="calendar">${icon('calendar',16)}</span><span id="day">${this.date&&this.date===today?'Heute, ':''}${dateText}</span><input type="date" id="date" value="${esc(this.date||'')}" min="0001-01-01" max="9999-12-31" aria-label="Datum auswählen"></label><button id="next" aria-label="Folgetag">${icon('next',16)}</button></div><button id="today" ${this.date!==today?'':'hidden'}>Heute</button></div><nav>${['diary','search','recipes'].map(v=>`<button data-view="${v}" aria-current="${this.view===v}">${v==='diary'?DE[v]:`<span class="wide">${DE[v]}</span><span class="small">${v==='search'?'Lebensmittel':'Rezepte'}</span>`}</button>`).join('')}</nav><p id="status" role="status" aria-live="polite"></p><section id="content"></section></article></main>`;
   this.root=this.shadowRoot.querySelector('#content');this.shadowRoot.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{const next=b.dataset.view;if(next==='diary'&&this.view!=='diary')this._animateNext=true;this.view=next;this.guard(()=>this.load());});
   for(const [id,n] of [['prev',-1],['next',1]]){const b=this.shadowRoot.querySelector('#'+id);if(b)b.onclick=()=>{this.date=this.nextDate(this.date,n);this.guard(()=>this.load());};}
@@ -227,13 +234,14 @@ class HANutritionPanel extends HTMLElement{
  }
  async diary(){
   const [summary,list]=await Promise.all([this.api('diary/day_summary',{local_date:this.date}),this.api('diary/list',{start_date:this.date,end_date_exclusive:this.nextDate(this.date,1),limit:200})]);
-  this._diary={summary,list};
+  let goals=null;try{goals=(await this.api('goals/get',{local_date:this.date}))?.goal||null}catch(e){goals=null}
+  this._diary={summary,list,goals};
   if(!this.expanded||this.expanded.date!==this.date){this.expanded={date:this.date,set:new Set()};}
   this.renderDiary();
   if(list.has_more){const p=document.createElement('p');p.className='hint';p.textContent='Mehr als 200 Einträge: weitere Einträge über die paginierte API verfügbar.';this.root.append(p);}
  }
  renderDiary(){
-  const {summary,list}=this._diary;
+  const {summary,list,goals}=this._diary;
   const dayTotals={};for(const k of metrics)dayTotals[k]=summary.metrics[k]?.known_sum??null;
   const macroEnergy={protein:(dayTotals.protein||0)*4,fat:(dayTotals.fat||0)*9,carbohydrate_available:(dayTotals.carbohydrate_available||0)*4};
   const macroTotal=macroEnergy.protein+macroEnergy.fat+macroEnergy.carbohydrate_available;
@@ -246,15 +254,18 @@ class HANutritionPanel extends HTMLElement{
   this._animateNext=false;
   this._animKey=animKey;
   const barW=pct=>shouldAnimate?`data-w="${pct}" style="width:0%"`:`style="width:${pct}%"`;
-  const distribution=['protein','fat','carbohydrate_available'].map(k=>`<div class="nutrient" style="--color:var(${macroVar(k)})" title="${DE[k]} · ${fmt1(macroEnergy[k])} kcal">
-   <div class="row"><span class="wide">${DE[k]}</span><span class="small">${k==='carbohydrate_available'?'KH':DE[k]}</span><strong>${fmt1(dayTotals[k])} ${esc(summary.metrics[k]?.unit||'g')}</strong><span class="percent">${macroTotal?fmt0(ratio(k)*100)+' %':'–'}</span></div>
-   <div class="track"><i ${barW(100*ratio(k))}></i></div></div>`).join('');
+  const goalOf=k=>goals?.values?.[k]||null;
+  const goalNum=v=>v==null?'–':(Number.isInteger(v)?fmt0(v):fmt1(v));
+  const goalText=g=>{if(!g)return '';if(g.mode==='range')return `Ziel ${goalNum(g.minimum)}–${goalNum(g.maximum)} ${g.unit}`;if(g.mode==='minimum')return `Ziel mind. ${goalNum(g.minimum)} ${g.unit}`;if(g.mode==='maximum')return `Ziel max. ${goalNum(g.maximum)} ${g.unit}`;return `Ziel ${goalNum(g.minimum)} ${g.unit}`;};
+  const goalMarkers=(actual,g)=>{if(!g)return{max:Math.max(actual||0,1)*1.15,html:''};let max=g.maximum??g.minimum;if(g.mode==='minimum'&&actual>g.minimum)max=actual;max*=1.18;if(actual>max)max=actual*1.08;const pct=v=>Math.min(100,Math.max(0,v/max*100));let html='';if(g.mode==='range')html=`<span class="goalBand" style="left:${pct(g.minimum)}%;width:${pct(g.maximum)-pct(g.minimum)}%"></span><span class="goalLine" style="left:${pct(g.minimum)}%"></span><span class="goalLine" style="left:${pct(g.maximum)}%"></span>`;else html=`<span class="goalLine" style="left:${pct(g.maximum??g.minimum)}%"></span>`;return{max,html};};
+  const macroRow=(k,short)=>{const actual=dayTotals[k];const barVal=actual??0;const g=goalOf(k);const {max,html}=goalMarkers(barVal,g);const ref=g?(g.maximum??g.minimum):null;return `<div class="nutrient${g?' data-tip':''}" ${g?`data-tip="${goalText(g)} / Tag" tabindex="0" role="button" aria-expanded="false"`:''} style="--color:var(${macroVar(k)})"><div class="row"><span class="wide">${short}</span><strong>${fmt1(actual)} ${esc(summary.metrics[k]?.unit||(k==='energy_kcal'?'kcal':'g'))}</strong><span class="percent">${ref&&actual!=null?fmt0(actual/ref*100)+' %':'–'}</span></div><div class="track"><i ${barW(max?Math.min(100,barVal/max*100):0)}></i>${html}</div>${g?`<div class="goalTip" hidden>${goalText(g)} / Tag</div>`:''}</div>`;};
+  const distribution=['energy_kcal','protein','fat','carbohydrate_available'].map(k=>macroRow(k,k==='carbohydrate_available'?'Kohlenhydrate':DE[k])).join('');
   const extras=['fiber','sugars','saturated_fat','salt','sodium','alcohol'];
   const extraSums={};for(const k of extras){const withValue=list.entries.filter(e=>e.nutrients[k]&&e.nutrients[k].value!=null);extraSums[k]={sum:withValue.reduce((a,e)=>a+e.nutrients[k].value,0),count:withValue.length,unit:withValue.length?withValue[0].nutrients[k].unit:(k==='sodium'?'mg':'g')} }
   const EXTRA_REF={fiber:30,sugars:50,saturated_fat:20,salt:6,sodium:2400,alcohol:20};
   const EXTRA_SHORT={fiber:'BS',sugars:'Zucker',saturated_fat:'ges. Fett',salt:'Salz',sodium:'Natrium',alcohol:'Alkohol'};
   const EXTRA_COLOR={fiber:'--carb',sugars:'--fat',saturated_fat:'--fat',salt:'--kcal',sodium:'--kcal',alcohol:'--danger'};
-  const extraRow=k=>{const s=extraSums[k];return `<div class="nutrient" style="--color:var(${EXTRA_COLOR[k]})" title="${DE[k]} · Orientierung ${EXTRA_REF[k]} ${esc(s.unit)} / Tag"><div class="row"><span class="wide">${k==='saturated_fat'?'ges. Fettsäuren':DE[k]}</span><strong>${s.count?fmt1(s.sum)+' '+esc(s.unit):'–'}</strong></div><div class="track"><i ${barW(s.count?Math.min(100,s.sum/EXTRA_REF[k]*100):0)}></i></div></div>`;};
+  const extraRow=k=>{const s=extraSums[k];const actual=s.count?s.sum:0;const g=goalOf(k);const ref=g||{mode:'maximum',maximum:EXTRA_REF[k],unit:s.unit};const {max,html}=goalMarkers(actual,ref);const label=g?goalText(g):`Orientierung ${goalNum(EXTRA_REF[k])} ${esc(s.unit)}`;const tip=g?`${goalText(g)} / Tag`:`Orientierung ${goalNum(EXTRA_REF[k])} ${esc(s.unit)} / Tag (DGE/WHO)`;return `<div class="nutrient data-tip" data-tip="${tip}" tabindex="0" role="button" aria-expanded="false" style="--color:var(${EXTRA_COLOR[k]})"><div class="row"><span class="wide">${k==='saturated_fat'?'ges. Fettsäuren':DE[k]}</span><strong>${s.count?fmt1(s.sum)+' '+esc(s.unit):'–'}</strong></div><div class="track"><i ${barW(s.count&&max?Math.min(100,s.sum/max*100):0)}></i>${html}</div><div class="goalTip" hidden>${tip}</div></div>`;};
   const extraDistribution=[extras.slice(0,3),extras.slice(3)].map(col=>`<div class="extraCol">${col.map(extraRow).join('')}</div>`).join('');
   const meals=['breakfast','lunch','dinner','snack'].map(meal=>{
    const items=list.entries.filter(x=>x.meal_type===meal);
@@ -290,7 +301,7 @@ class HANutritionPanel extends HTMLElement{
     <button type="button" data-diary-view="macros" aria-pressed="${diaryView==='macros'}">Makros</button>
     <button type="button" data-diary-view="extra" aria-pressed="${diaryView==='extra'}">Zusatzwerte</button>
    </div>
-   ${diaryView==='extra'?'<p class="muted small extra-note">Balken = Anteil am Orientierungswert (DGE/WHO) · Alkohol: Skala 20 g</p>':`<button class="note" id="info">${icon('info',15)}Energieanteile der Makros · ${fmt1(macroTotal)} kcal</button>`}
+   ${diaryView==='extra'?'<p class="muted small extra-note">Balken absolut · Linie = persönliches Ziel, Band = Zielbereich · ohne Ziel: Orientierungswert (DGE/WHO)</p>':`<button class="note" id="info">${icon('info',15)}Ring: Energieanteile der Makros · Balken absolut · Linie = Zielwert, Band = Zielbereich</button>`}
    <section class="section">
     <div class="head"><h2>Mahlzeiten</h2><button class="primary" id="add" aria-label="Lebensmittel hinzufügen">${icon('plus',16)}<span>Lebensmittel</span> hinzufügen</button></div>
     <div id="meals">${meals}</div>
@@ -304,6 +315,14 @@ class HANutritionPanel extends HTMLElement{
   this.root.querySelectorAll('.mealToggle').forEach(btn=>btn.onclick=()=>{const key=btn.dataset.key;if(this.expanded.set.has(key))this.expanded.set.delete(key);else this.expanded.set.add(key);this.renderDiary();this.root.querySelector('[data-key="'+key+'"]')?.focus({preventScroll:true});});
   this.root.querySelectorAll('[data-add]').forEach(btn=>btn.onclick=()=>{this.targetMeal=btn.dataset.add;this.view='search';this.guard(()=>this.load());});
   this.root.querySelectorAll('[data-edit]').forEach(btn=>btn.onclick=()=>{const entry=this._diaryEntries.get(btn.dataset.edit);if(entry)this.guard(()=>this.editEntry(entry));});
+  const closeTips=()=>this.root.querySelectorAll('.goalTip').forEach(t=>t.hidden=true);
+  this.root.querySelectorAll('.nutrient[data-tip]').forEach(el=>{
+   const tip=el.querySelector('.goalTip');
+   const toggle=()=>{const wasHidden=tip.hidden;closeTips();tip.hidden=!wasHidden;el.setAttribute('aria-expanded',String(wasHidden));};
+   el.addEventListener('click',e=>{e.stopPropagation();toggle();});
+   el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle();}});
+  });
+  this.root.onclick=e=>{if(!e.target.closest('.nutrient[data-tip]'))closeTips();};
   if(shouldAnimate)this.animateOverview();
  }
  animateOverview(){
