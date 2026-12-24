@@ -190,7 +190,7 @@ class HANutritionPanel extends HTMLElement{
 .diary-card .overview.extra{grid-template-columns:1fr 1fr;align-items:start}
 .diary-card .extraCol{min-width:0}
 </style><main><article class="card diary-card"><div class="diary-top"><button type="button" class="brand-btn" id="ha-sidebar" aria-label="Home-Assistant-Menü öffnen"><img class="brand" src="/hanutrition-brand/icon.png" alt=""></button><h1>Ernährung</h1><div class="date"><button id="prev" aria-label="Vortag">${icon('prev',16)}</button><label><span id="calendar">${icon('calendar',16)}</span><span id="day">${this.date&&this.date===today?'Heute, ':''}${dateText}</span><input type="date" id="date" value="${esc(this.date||'')}" min="0001-01-01" max="9999-12-31" aria-label="Datum auswählen"></label><button id="next" aria-label="Folgetag">${icon('next',16)}</button></div><button id="today" ${this.date!==today?'':'hidden'}>Heute</button></div><nav>${['diary','search','recipes'].map(v=>`<button data-view="${v}" aria-current="${this.view===v}">${v==='diary'?DE[v]:`<span class="wide">${DE[v]}</span><span class="small">${v==='search'?'Lebensmittel':'Rezepte'}</span>`}</button>`).join('')}</nav><p id="status" role="status" aria-live="polite"></p><section id="content"></section></article></main>`;
-  this.root=this.shadowRoot.querySelector('#content');this.shadowRoot.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{this.view=b.dataset.view;this.guard(()=>this.load());});
+  this.root=this.shadowRoot.querySelector('#content');this.shadowRoot.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{const next=b.dataset.view;if(next==='diary'&&this.view!=='diary')this._animateNext=true;this.view=next;this.guard(()=>this.load());});
   for(const [id,n] of [['prev',-1],['next',1]]){const b=this.shadowRoot.querySelector('#'+id);if(b)b.onclick=()=>{this.date=this.nextDate(this.date,n);this.guard(()=>this.load());};}
   const tb=this.shadowRoot.querySelector('#today');if(tb)tb.onclick=()=>{this.date=today;this.guard(()=>this.load());};
   const di=this.shadowRoot.querySelector('#date');if(di)di.onchange=e=>{this.date=e.target.value;this.guard(()=>this.load());};
@@ -241,7 +241,8 @@ class HANutritionPanel extends HTMLElement{
   const diaryView=this._diaryView||(this._diaryView=(()=>{try{return globalThis.localStorage?.getItem('hanutrition.diaryView')||'macros'}catch(e){return 'macros'}})());
   // Animate only on day/view change; meal expand/collapse re-renders statically.
   const animKey=(this.date||'')+'|'+diaryView;
-  const shouldAnimate=this._animKey!==animKey;
+  const shouldAnimate=this._animKey!==animKey||this._animateNext;
+  this._animateNext=false;
   this._animKey=animKey;
   const barW=pct=>shouldAnimate?`data-w="${pct}" style="width:0%"`:`style="width:${pct}%"`;
   const distribution=['protein','fat','carbohydrate_available'].map(k=>`<div class="nutrient" style="--color:var(${macroVar(k)})" title="${DE[k]} · ${fmt1(macroEnergy[k])} kcal">
