@@ -38,6 +38,22 @@ def modules(monkeypatch):
     sys.modules["homeassistant.core"].HomeAssistant = object
     sys.modules["homeassistant.core"].ServiceCall = object
     sys.modules["homeassistant.config_entries"].ConfigEntry = object
+    class _FlowBase:
+        def __init_subclass__(cls, **kwargs):
+            super().__init_subclass__()
+        def _async_current_entries(self):
+            return []
+        def async_create_entry(self, **kwargs):
+            return {"type": "create_entry", **kwargs}
+        def async_show_form(self, **kwargs):
+            return {"type": "form", **kwargs}
+        def async_abort(self, **kwargs):
+            return {"type": "abort", **kwargs}
+        def add_suggested_values_to_schema(self, schema, suggested_values):
+            return schema
+    sys.modules["homeassistant.config_entries"].ConfigFlow = _FlowBase
+    sys.modules["homeassistant.config_entries"].OptionsFlowWithReload = _FlowBase
+    sys.modules["homeassistant.core"].callback = lambda fn: fn
     sys.modules["homeassistant.helpers.entity_platform"].AddEntitiesCallback = object
     sys.modules["homeassistant.components.sensor"].SensorEntity = type("SensorEntity", (), {})
     sys.modules["homeassistant.helpers.restore_state"].RestoreEntity = type("RestoreEntity", (), {})
@@ -45,7 +61,7 @@ def modules(monkeypatch):
     cv.string = str
     cv.positive_float = float  # Validation semantics are NOT tested by this double.
     result = SimpleNamespace(**{name: importlib.import_module("hn_unit." + name)
-                               for name in ["const", "database", "authorization", "runtime", "services", "sensor"]})
+                               for name in ["const", "database", "authorization", "runtime", "services", "sensor", "config_flow"]})
     yield result
     for name in list(sys.modules):
         if name.startswith("hn_unit."):

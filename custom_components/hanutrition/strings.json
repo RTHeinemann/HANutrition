@@ -1,0 +1,30 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "HANutrition",
+        "description": "HANutrition personal nutrition diary."
+      }
+    },
+    "abort": {
+      "already_configured": {
+        "title": "Already configured",
+        "description": "HANutrition is already set up."
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "HANutrition options",
+        "description": "Personal sensors publish daily values into Home Assistant state and history, where they may be visible to other users, integrations, dashboards and recorders. Revocation cannot erase previously recorded copies.",
+        "data": {
+          "personal_sensors": "Enable personal sensors",
+          "acknowledge_global_visibility": "I understand the values become globally visible",
+          "sensor_actor": "Sensor actor (HA user ID)",
+          "sensor_subject": "Sensor subject (HA user ID)"
+        }
+      }
+    }
+  }
+}

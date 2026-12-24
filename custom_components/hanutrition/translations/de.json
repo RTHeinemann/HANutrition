@@ -1,0 +1,30 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "HANutrition",
+        "description": "HANutrition — persönliches Ernährungstagebuch."
+      }
+    },
+    "abort": {
+      "already_configured": {
+        "title": "Bereits eingerichtet",
+        "description": "HANutrition ist bereits eingerichtet."
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "HANutrition-Optionen",
+        "description": "Die persönlichen Sensoren veröffentlichen Tageswerte in den Home-Assistant-Zustand und die Historie, wo sie für andere Nutzer, Integrationen, Dashboards und Aufzeichner sichtbar sein können. Ein Widerruf löscht bereits aufgezeichnete Kopien nicht.",
+        "data": {
+          "personal_sensors": "Persönliche Sensoren aktivieren",
+          "acknowledge_global_visibility": "Ich verstehe, dass die Werte global sichtbar werden",
+          "sensor_actor": "Sensor-Akteur (HA-User-ID)",
+          "sensor_subject": "Sensor-Subjekt (HA-User-ID)"
+        }
+      }
+    }
+  }
+}
