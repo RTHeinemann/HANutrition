@@ -188,6 +188,7 @@ class HANutritionPanel extends HTMLElement{
 .diary-card .recipeImage{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0}
 .diary-card .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:12px 0}
 .diary-card .overview.extra{grid-template-columns:1fr 1fr;align-items:start}
+.diary-card .overview.extra .nutrient .wide{display:inline}
 .diary-card .extraCol{min-width:0}
 </style><main><article class="card diary-card"><div class="diary-top"><button type="button" class="brand-btn" id="ha-sidebar" aria-label="Home-Assistant-Menü öffnen"><img class="brand" src="/hanutrition-brand/icon.png" alt=""></button><h1>Ernährung</h1><div class="date"><button id="prev" aria-label="Vortag">${icon('prev',16)}</button><label><span id="calendar">${icon('calendar',16)}</span><span id="day">${this.date&&this.date===today?'Heute, ':''}${dateText}</span><input type="date" id="date" value="${esc(this.date||'')}" min="0001-01-01" max="9999-12-31" aria-label="Datum auswählen"></label><button id="next" aria-label="Folgetag">${icon('next',16)}</button></div><button id="today" ${this.date!==today?'':'hidden'}>Heute</button></div><nav>${['diary','search','recipes'].map(v=>`<button data-view="${v}" aria-current="${this.view===v}">${v==='diary'?DE[v]:`<span class="wide">${DE[v]}</span><span class="small">${v==='search'?'Lebensmittel':'Rezepte'}</span>`}</button>`).join('')}</nav><p id="status" role="status" aria-live="polite"></p><section id="content"></section></article></main>`;
   this.root=this.shadowRoot.querySelector('#content');this.shadowRoot.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{const next=b.dataset.view;if(next==='diary'&&this.view!=='diary')this._animateNext=true;this.view=next;this.guard(()=>this.load());});
@@ -253,7 +254,7 @@ class HANutritionPanel extends HTMLElement{
   const EXTRA_REF={fiber:30,sugars:50,saturated_fat:20,salt:6,sodium:2400,alcohol:20};
   const EXTRA_SHORT={fiber:'BS',sugars:'Zucker',saturated_fat:'ges. Fett',salt:'Salz',sodium:'Natrium',alcohol:'Alkohol'};
   const EXTRA_COLOR={fiber:'--carb',sugars:'--fat',saturated_fat:'--fat',salt:'--kcal',sodium:'--kcal',alcohol:'--danger'};
-  const extraRow=k=>{const s=extraSums[k];return `<div class="nutrient" style="--color:var(${EXTRA_COLOR[k]})" title="${DE[k]} · Orientierung ${EXTRA_REF[k]} ${esc(s.unit)} / Tag"><div class="row"><span class="wide">${DE[k]}</span><span class="small">${EXTRA_SHORT[k]}</span><strong>${s.count?fmt1(s.sum)+' '+esc(s.unit):'–'}</strong></div><div class="track"><i ${barW(s.count?Math.min(100,s.sum/EXTRA_REF[k]*100):0)}></i></div></div>`;};
+  const extraRow=k=>{const s=extraSums[k];return `<div class="nutrient" style="--color:var(${EXTRA_COLOR[k]})" title="${DE[k]} · Orientierung ${EXTRA_REF[k]} ${esc(s.unit)} / Tag"><div class="row"><span class="wide">${k==='saturated_fat'?'ges. Fettsäuren':DE[k]}</span><strong>${s.count?fmt1(s.sum)+' '+esc(s.unit):'–'}</strong></div><div class="track"><i ${barW(s.count?Math.min(100,s.sum/EXTRA_REF[k]*100):0)}></i></div></div>`;};
   const extraDistribution=[extras.slice(0,3),extras.slice(3)].map(col=>`<div class="extraCol">${col.map(extraRow).join('')}</div>`).join('');
   const meals=['breakfast','lunch','dinner','snack'].map(meal=>{
    const items=list.entries.filter(x=>x.meal_type===meal);
