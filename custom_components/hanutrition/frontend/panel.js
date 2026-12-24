@@ -238,18 +238,22 @@ class HANutritionPanel extends HTMLElement{
   const macroTotal=macroEnergy.protein+macroEnergy.fat+macroEnergy.carbohydrate_available;
   const ratio=k=>macroTotal?macroEnergy[k]/macroTotal:0;
   const statusText=list.entries.length?'Erfasster Tag – Vollständigkeit nicht bestätigt':'Keine Einträge: Aufnahme unbekannt';
+  const diaryView=this._diaryView||(this._diaryView=(()=>{try{return globalThis.localStorage?.getItem('hanutrition.diaryView')||'macros'}catch(e){return 'macros'}})());
+  // Animate only on day/view change; meal expand/collapse re-renders statically.
+  const animKey=(this.date||'')+'|'+diaryView;
+  const shouldAnimate=this._animKey!==animKey;
+  this._animKey=animKey;
+  const barW=pct=>shouldAnimate?`data-w="${pct}" style="width:0%"`:`style="width:${pct}%"`;
   const distribution=['protein','fat','carbohydrate_available'].map(k=>`<div class="nutrient" style="--color:var(${macroVar(k)})" title="${DE[k]} · ${fmt1(macroEnergy[k])} kcal">
    <div class="row"><span class="wide">${DE[k]}</span><span class="small">${k==='carbohydrate_available'?'KH':DE[k]}</span><strong>${fmt1(dayTotals[k])} ${esc(summary.metrics[k]?.unit||'g')}</strong><span class="percent">${macroTotal?fmt0(ratio(k)*100)+' %':'–'}</span></div>
-   <div class="track"><i data-w="${100*ratio(k)}" style="width:0%"></i></div></div>`).join('');
-  const diaryView=this._diaryView||(this._diaryView=(()=>{try{return globalThis.localStorage?.getItem('hanutrition.diaryView')||'macros'}catch(e){return 'macros'}})());
+   <div class="track"><i ${barW(100*ratio(k))}></i></div></div>`).join('');
   const extras=['fiber','sugars','saturated_fat','salt','sodium','alcohol'];
   const extraSums={};for(const k of extras){const withValue=list.entries.filter(e=>e.nutrients[k]&&e.nutrients[k].value!=null);extraSums[k]={sum:withValue.reduce((a,e)=>a+e.nutrients[k].value,0),count:withValue.length,unit:withValue.length?withValue[0].nutrients[k].unit:(k==='sodium'?'mg':'g')} }
   const EXTRA_REF={fiber:30,sugars:50,saturated_fat:20,salt:6,sodium:2400,alcohol:20};
   const EXTRA_SHORT={fiber:'BS',sugars:'Zucker',saturated_fat:'ges. Fett',salt:'Salz',sodium:'Natrium',alcohol:'Alkohol'};
   const EXTRA_COLOR={fiber:'--carb',sugars:'--fat',saturated_fat:'--fat',salt:'--kcal',sodium:'--kcal',alcohol:'--danger'};
-  const extraRow=k=>{const s=extraSums[k];return `<div class="nutrient" style="--color:var(${EXTRA_COLOR[k]})" title="${DE[k]} · Orientierung ${EXTRA_REF[k]} ${esc(s.unit)} / Tag"><div class="row"><span class="wide">${DE[k]}</span><span class="small">${EXTRA_SHORT[k]}</span><strong>${s.count?fmt1(s.sum)+' '+esc(s.unit):'–'}</strong></div><div class="track"><i data-w="${s.count?Math.min(100,s.sum/EXTRA_REF[k]*100):0}" style="width:0%"></i></div></div>`;};
+  const extraRow=k=>{const s=extraSums[k];return `<div class="nutrient" style="--color:var(${EXTRA_COLOR[k]})" title="${DE[k]} · Orientierung ${EXTRA_REF[k]} ${esc(s.unit)} / Tag"><div class="row"><span class="wide">${DE[k]}</span><span class="small">${EXTRA_SHORT[k]}</span><strong>${s.count?fmt1(s.sum)+' '+esc(s.unit):'–'}</strong></div><div class="track"><i ${barW(s.count?Math.min(100,s.sum/EXTRA_REF[k]*100):0)}></i></div></div>`;};
   const extraDistribution=[extras.slice(0,3),extras.slice(3)].map(col=>`<div class="extraCol">${col.map(extraRow).join('')}</div>`).join('');
-  const distributionHtml=diaryView==='extra'?extraDistribution:distribution;
   const meals=['breakfast','lunch','dinner','snack'].map(meal=>{
    const items=list.entries.filter(x=>x.meal_type===meal);
    const open=this.expanded.set.has(meal);
@@ -277,7 +281,7 @@ class HANutritionPanel extends HTMLElement{
   }).join('');
   this.root.innerHTML=`<div class="row diary-title"><h2>Tagesübersicht</h2><span class="caption" title="Die Vollständigkeit des Tages ist noch nicht bestätigt.">${icon('clock',15)}${esc(statusText)}</span></div>
    <div class="overview${diaryView==='extra'?' extra':''}">
-    ${diaryView==='extra'?extraDistribution:`<div class="chart">${ring(['protein','fat','carbohydrate_available'].map(k=>[ratio(k),`var(${macroVar(k)})`]),false,true)}<div class="center">${icon('flame',26)}<strong>${fmt1(dayTotals.energy_kcal)}</strong>kcal</div></div>
+    ${diaryView==='extra'?extraDistribution:`<div class="chart">${ring(['protein','fat','carbohydrate_available'].map(k=>[ratio(k),`var(${macroVar(k)})`]),false,shouldAnimate)}<div class="center">${icon('flame',26)}<strong>${fmt1(dayTotals.energy_kcal)}</strong>kcal</div></div>
     <div id="distribution">${distribution}</div>`}
    </div>
    <div class="segmented" role="group" aria-label="Tageswerte anzeigen">
@@ -298,7 +302,7 @@ class HANutritionPanel extends HTMLElement{
   this.root.querySelectorAll('.mealToggle').forEach(btn=>btn.onclick=()=>{const key=btn.dataset.key;if(this.expanded.set.has(key))this.expanded.set.delete(key);else this.expanded.set.add(key);this.renderDiary();this.root.querySelector('[data-key="'+key+'"]')?.focus({preventScroll:true});});
   this.root.querySelectorAll('[data-add]').forEach(btn=>btn.onclick=()=>{this.targetMeal=btn.dataset.add;this.view='search';this.guard(()=>this.load());});
   this.root.querySelectorAll('[data-edit]').forEach(btn=>btn.onclick=()=>{const entry=this._diaryEntries.get(btn.dataset.edit);if(entry)this.guard(()=>this.editEntry(entry));});
-  this.animateOverview();
+  if(shouldAnimate)this.animateOverview();
  }
  animateOverview(){
   const reduce=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
