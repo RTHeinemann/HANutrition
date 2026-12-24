@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 from conftest import ROOT
+from test_catalog import portion
 
 
 def environment(modules):
@@ -159,6 +160,59 @@ def test_legacy_actions_and_sensor_privacy(modules, tmp_path):
             await sensor.async_update()
             assert sensor.native_value is None and not sensor._attr_available
             assert 'state' in modules.sensor.VISIBILITY_WARNING
+        finally:
+            await runtime.close()
+    asyncio.run(run())
+
+
+def test_water_glasses_sensor(modules, tmp_path):
+    async def run():
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        a, ids, grants, users, hass, auth = environment(modules)
+        hass.config = NS(time_zone='Europe/Berlin')
+        runtime = modules.runtime.Runtime(str(tmp_path/'db'), str(tmp_path))
+        await runtime.open()
+        runtime.authorizer = auth
+        hass.data = {'hanutrition': {'runtime': runtime}}
+        try:
+            # Sensor resolves alice via the seeded legacy subject (legacy_user_id=1).
+            subject = await runtime.worker(lambda: runtime.db.get_connection().execute(
+                "SELECT id FROM subjects WHERE legacy_user_id=1").fetchone()[0])
+            await runtime.worker(runtime.db.configure_identity, 'alice', 'human', subject,
+                                 frozenset(a.OPERATIONS.values()))
+            water = {'value': 100, 'unit': 'ml', 'definition': 'water_ml', 'status': 'known'}
+            food, revision = await runtime.worker(
+                lambda: runtime.db.catalog_create(
+                    subject, 'Wasser', {'water_ml': dict(water)}, basis=100, unit='ml',
+                    portions=[portion('1 Glas', 250, 'ml')]))
+            today = datetime.now(ZoneInfo('Europe/Berlin')).date().isoformat()
+            def book():
+                return runtime.db.diary_write(
+                    subject, 'alice', 'create_entry',
+                    dict(food_id=food, food_revision=revision, quantity=250, unit='ml',
+                         meal_type='snack', local_date=today),
+                    'Europe/Berlin')
+            await runtime.worker(book)
+            entities = []
+            def add(values, update):
+                assert update is True
+                entities.extend(values)
+            await modules.sensor.async_setup_entry(hass, NS(options={
+                'personal_sensors': True, 'acknowledge_global_visibility': True,
+                'sensor_actor': 'alice', 'sensor_subject': 'alice'}), add)
+            assert len(entities) == 2
+            water_sensor = [e for e in entities if e._attr_unique_id.endswith('_water')][0]
+            assert water_sensor.native_value is None and not water_sensor._attr_available
+            await water_sensor.async_update()
+            assert water_sensor.native_value == 1.0
+            assert water_sensor._attr_extra_state_attributes == {
+                'water_ml': 250, 'glass_ml': 250, 'entries': 1}
+            await runtime.worker(book)
+            await water_sensor.async_update()
+            assert water_sensor.native_value == 2.0
+            assert water_sensor._attr_extra_state_attributes['water_ml'] == 500
+            assert water_sensor._attr_extra_state_attributes['entries'] == 2
         finally:
             await runtime.close()
     asyncio.run(run())
