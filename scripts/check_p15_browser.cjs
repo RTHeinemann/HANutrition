@@ -43,7 +43,12 @@ const assert = require('assert');
   assert.strictEqual((await dayEntries()).entries.length, 1);
   assert.strictEqual(Math.round((await dayEntries()).entries[0].nutrients.energy_kcal.value), 280);
   await page.screenshot({ path: 'docs/review/p15-desktop-diary.png', fullPage: true });
-  // Edit the entry to 125 g (112 kcal/100 g -> 140 kcal).
+  // Makros/Zusatzwerte toggle: extras show two columns and no energy ring.
+  await p.locator('[data-diary-view="extra"]').click();
+  assert.strictEqual(await p.locator('.extraCol').count(), 2);
+  assert.strictEqual(await p.locator('.overview .chart').count(), 0);
+  await p.locator('[data-diary-view="macros"]').click();
+  assert.strictEqual(await p.locator('.overview .chart').count(), 1);
   await p.getByRole('button', { name: 'Mein Proteinquark bearbeiten', exact: true }).click();
   await p.locator('[name="quantity"]').fill('125');
   await p.getByRole('button', { name: 'Korrektur speichern', exact: true }).click();
